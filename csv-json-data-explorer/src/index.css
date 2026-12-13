@@ -1,0 +1,35 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --bg: 233 234 236;      /* aluminium */
+  --panel: 255 255 255;
+  --panel2: 244 245 246;
+  --line: 214 216 220;
+  --ink: 11 11 12;
+  --ink2: 85 88 94;
+  --accent: 255 79 0;     /* orange pointer */
+  --danger: 185 28 28;
+  --warn: 161 98 7;
+  --good: 0 108 16;
+}
+.dark {
+  color-scheme: dark;
+  --bg: 20 21 23;
+  --panel: 28 29 32;
+  --panel2: 35 36 40;
+  --line: 51 53 58;
+  --ink: 238 239 241;
+  --ink2: 154 157 164;
+  --accent: 255 106 38;
+  --danger: 255 120 120;
+  --warn: 251 179 21;
+  --good: 83 197 86;
+}
+html, body { margin: 0; background: rgb(var(--bg)); color: rgb(var(--ink)); overflow-x: clip; }
+* { min-width: 0; }
+.tnum { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }

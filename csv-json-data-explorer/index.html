@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CSV and JSON explorer</title>
+    <meta name="claude:search" content="A data explorer for CSV and JSON files. Drop in a file or load a sample dataset to see detected column types, summary figures, a chart builder with bar, line, area and pie charts, and a searchable, sortable, paginated table with CSV, PNG and SVG export. Light and dark themes on an aluminium-grey dashboard with orange accents; similar to a lightweight spreadsheet pivot or BI tool." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet" />
+    <script>
+      // Apply the theme before first paint: saved choice, else the viewer's data-theme, else the OS setting.
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem('dx-theme'); } catch (e) {}
+        if (t !== 'light' && t !== 'dark') t = document.documentElement.getAttribute('data-theme');
+        if (t !== 'light' && t !== 'dark') t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        if (t === 'dark') document.documentElement.classList.add('dark');
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"><p style="font:16px system-ui;padding:24px">Loading data explorer…</p></div>
+    <script type="module" src="/src/App.tsx"></script>
+  </body>
+</html>
