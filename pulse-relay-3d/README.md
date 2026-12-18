@@ -20,6 +20,15 @@ npm run preview   # serve the production build
 
 Node 18+ (tested on Node 22).
 
+## Deploy (Vercel)
+
+`vercel.json` pins the build (`npm ci`, then `npm run build`, serving the static `dist/`) and gives the hashed
+`/assets/*` files a one-year immutable cache.
+
+* **Dashboard:** import the repository at vercel.com/new and set **Root Directory** to `pulse-relay-3d`. The
+  remaining settings come from `vercel.json`.
+* **CLI:** from `pulse-relay-3d/`, run `npx vercel --prod`.
+
 ## How to play
 
 The core fires beams in the four cardinal directions (eight with the *Octo-Emitter* card). Beams travel along
