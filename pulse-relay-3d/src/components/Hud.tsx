@@ -62,12 +62,14 @@ function RelayButton({ kind, hud, controller }: { kind: RelayKind; hud: HudState
     <button
       onClick={() => controller.selectKind(kind)}
       aria-pressed={active}
-      className={`panel notch group flex w-[146px] items-center gap-2 px-2.5 py-2 text-left transition ${active ? '' : 'opacity-75 hover:opacity-100'}`}
+      aria-label={`${meta.name}, ${RELAY_COST[kind]} scrap, key ${meta.key}`}
+      title={meta.name}
+      className={`panel notch group flex w-[118px] items-center gap-2 px-2.5 py-2 text-left transition lg:w-[146px] ${active ? '' : 'opacity-75 hover:opacity-100'}`}
       style={{ borderColor: active ? meta.color : undefined, boxShadow: active ? `0 0 22px -8px ${meta.color}` : undefined }}
     >
       <RelayGlyph kind={kind} size={30} />
       <span className="flex flex-col">
-        <span className="whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.1em]" style={{ color: meta.color }}>
+        <span className="hidden whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.1em] lg:block" style={{ color: meta.color }}>
           {meta.name}
         </span>
         <span className={`text-[11px] tabular-nums ${affordable ? 'text-slate-300' : 'text-threat'}`}>⌬ {RELAY_COST[kind]}</span>
@@ -89,7 +91,7 @@ export function Hud({ hud, controller }: { hud: HudState; controller: GameContro
   return (
     <div className="pointer-events-none absolute inset-0 z-10 select-none">
       {/* Top-left: sector */}
-      <div className="absolute left-3 top-3 w-[210px] sm:left-5 sm:top-5 xl:w-[260px]">
+      <div className="absolute left-3 top-3 w-[210px] sm:left-5 sm:top-5 md:w-[230px] xl:w-[260px]">
         <div className="panel notch brackets px-4 py-3">
           <div className="flex items-baseline justify-between">
             <span className="label">{hud.endless && hud.sector > hud.totalSectors ? 'Endless sector' : 'Sector'}</span>
@@ -102,7 +104,7 @@ export function Hud({ hud, controller }: { hud: HudState; controller: GameContro
             <span className="text-base text-slate-500"> / {hud.endless ? '∞' : hud.totalSectors}</span>
           </div>
           <Meter value={waveProgress} color="#ff4d73" className="mt-2" />
-          <div className="mt-1.5 flex justify-between whitespace-nowrap text-[10px] uppercase tracking-[0.12em] text-slate-400">
+          <div className="mt-1.5 flex justify-between gap-2 whitespace-nowrap text-[10px] uppercase tracking-[0.12em] text-slate-400">
             <span>{hud.remaining} hostiles</span>
             <span className={hud.poweredTowers < hud.activeTowers ? 'text-relay' : 'text-good'}>
               Towers {hud.poweredTowers}/{hud.activeTowers} live
@@ -183,8 +185,9 @@ export function Hud({ hud, controller }: { hud: HudState; controller: GameContro
         </div>
       )}
 
-      {/* Bottom-left: upgrades */}
-      <div className="absolute bottom-3 left-3 hidden max-w-[300px] sm:bottom-5 sm:left-5 md:block">
+      {/* Bottom-left: upgrades. Below 1320px the centred build bar could reach this corner, so the
+          panel sits above the bar's row instead. */}
+      <div className="absolute bottom-[84px] left-5 hidden max-w-[300px] md:block min-[1320px]:bottom-5">
         {upgrades.length > 0 && (
           <div className="panel notch px-3 py-2">
             <div className="label mb-1.5">Installed</div>
@@ -204,39 +207,42 @@ export function Hud({ hud, controller }: { hud: HudState; controller: GameContro
         )}
       </div>
 
-      {/* Bottom-center: build bar + pulse */}
-      <div className="pointer-events-auto absolute bottom-3 left-1/2 flex -translate-x-1/2 items-end gap-2 sm:bottom-5">
-        {(['deflector', 'splitter', 'arc'] as RelayKind[]).map((k) => (
-          <RelayButton key={k} kind={k} hud={hud} controller={controller} />
-        ))}
-        <button
-          onClick={() => controller.toggleRecycle()}
-          aria-pressed={hud.recycleMode}
-          className={`panel notch flex h-[52px] w-[64px] flex-col items-center justify-center text-[10px] uppercase tracking-[0.14em] ${hud.recycleMode ? 'text-threat' : 'text-slate-400 hover:text-slate-200'}`}
-          style={{ borderColor: hud.recycleMode ? '#ff4d73' : undefined }}
-          title="Recycle mode (X)"
-        >
-          <span className="text-base leading-none">♻</span>
-          <span className="mt-1 flex items-center gap-1">
-            <Kbd>X</Kbd>
-          </span>
-        </button>
-        <button
-          onClick={() => controller.firePulse()}
-          className="panel notch relative flex h-[52px] w-[120px] flex-col justify-center px-3 text-left"
-          style={{ borderColor: pulseReady ? '#5cf2ff' : undefined, boxShadow: pulseReady ? '0 0 26px -6px #5cf2ff' : undefined }}
-          title="Pulse burst at reticle (Space)"
-        >
-          <span className="flex items-center justify-between">
-            <span className={`text-[11px] font-bold uppercase tracking-[0.14em] ${pulseReady ? 'text-signal animate-flicker' : 'text-slate-400'}`}>Pulse</span>
-            <Kbd>Space</Kbd>
-          </span>
-          <Meter value={hud.pulse} color={pulseReady ? '#5cf2ff' : '#3b6f86'} className="mt-1.5" />
-        </button>
+      {/* Bottom-center: build bar + pulse. Below 1100px it centres in the space left of the bottom-right
+          corner, which hosts may claim for a badge (Netlify's is a 201×64 frame that also takes clicks). */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center pl-3 pr-[224px] sm:bottom-5 min-[1100px]:px-0">
+        <div className="pointer-events-auto flex items-end gap-2">
+          {(['deflector', 'splitter', 'arc'] as RelayKind[]).map((k) => (
+            <RelayButton key={k} kind={k} hud={hud} controller={controller} />
+          ))}
+          <button
+            onClick={() => controller.toggleRecycle()}
+            aria-pressed={hud.recycleMode}
+            className={`panel notch flex h-[52px] w-[64px] flex-col items-center justify-center text-[10px] uppercase tracking-[0.14em] ${hud.recycleMode ? 'text-threat' : 'text-slate-400 hover:text-slate-200'}`}
+            style={{ borderColor: hud.recycleMode ? '#ff4d73' : undefined }}
+            title="Recycle mode (X)"
+          >
+            <span className="text-base leading-none">♻</span>
+            <span className="mt-1 flex items-center gap-1">
+              <Kbd>X</Kbd>
+            </span>
+          </button>
+          <button
+            onClick={() => controller.firePulse()}
+            className="panel notch relative flex h-[52px] w-[120px] flex-col justify-center px-3 text-left"
+            style={{ borderColor: pulseReady ? '#5cf2ff' : undefined, boxShadow: pulseReady ? '0 0 26px -6px #5cf2ff' : undefined }}
+            title="Pulse burst at reticle (Space)"
+          >
+            <span className="flex items-center justify-between">
+              <span className={`text-[11px] font-bold uppercase tracking-[0.14em] ${pulseReady ? 'text-signal animate-flicker' : 'text-slate-400'}`}>Pulse</span>
+              <Kbd>Space</Kbd>
+            </span>
+            <Meter value={hud.pulse} color={pulseReady ? '#5cf2ff' : '#3b6f86'} className="mt-1.5" />
+          </button>
+        </div>
       </div>
 
-      {/* Bottom-right: hint */}
-      <div className="absolute bottom-3 right-3 hidden flex-col items-end gap-1 whitespace-nowrap text-[10px] uppercase tracking-[0.14em] text-slate-500 sm:bottom-5 sm:right-5 min-[1400px]:flex">
+      {/* Bottom-right: hint, lifted clear of the corner a host badge may occupy. */}
+      <div className="absolute bottom-[88px] right-5 hidden flex-col items-end gap-1 whitespace-nowrap text-[10px] uppercase tracking-[0.14em] text-slate-500 min-[1400px]:flex">
         <span className="flex items-center gap-1"><Kbd>WASD</Kbd> reticle <Kbd>Q</Kbd><Kbd>E</Kbd> orbit <Kbd>F</Kbd> rotate</span>
         <span>RMB recycle · click tower to overclock</span>
       </div>

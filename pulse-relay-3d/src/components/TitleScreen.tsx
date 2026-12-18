@@ -119,7 +119,7 @@ export function TitleScreen({ hud, controller }: { hud: HudState; controller: Ga
           </div>
         </div>
       </div>
-      <div className="relative ml-auto hidden max-w-[360px] flex-col justify-end p-8 lg:flex">
+      <div className="relative ml-auto hidden max-w-[360px] flex-col justify-end px-8 pb-20 pt-8 lg:flex">
         <div className="panel notch p-4 animate-rise [animation-delay:240ms]">
           <div className="label mb-3">Controls</div>
           <ControlsList />
