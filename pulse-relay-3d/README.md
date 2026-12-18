@@ -4,6 +4,8 @@ A kinetic orbital-defense and signal-routing roguelike. Route high-energy beams 
 through relay pylons to charge defense towers, while 3D swarms descend on telegraphed lanes. Hold 10 sectors
 (or go Endless), drafting one upgrade card between every wave.
 
+**Play it:** https://pulse-relay-3d.netlify.app
+
 Everything is procedural: geometry, PBR texture maps, GLSL shaders, environment map, and Web Audio. The
 project ships **zero** image, model or audio files.
 
@@ -20,14 +22,17 @@ npm run preview   # serve the production build
 
 Node 18+ (tested on Node 22).
 
-## Deploy (Vercel)
+## Deploy
 
-`vercel.json` pins the build (`npm ci`, then `npm run build`, serving the static `dist/`) and gives the hashed
-`/assets/*` files a one-year immutable cache.
+The live build is hosted on Netlify. `public/_headers` gives the hashed `/assets/*` files a one-year immutable
+cache on Netlify; `vercel.json` sets the same header on Vercel.
 
-* **Dashboard:** import the repository at vercel.com/new and set **Root Directory** to `pulse-relay-3d`. The
-  remaining settings come from `vercel.json`.
-* **CLI:** from `pulse-relay-3d/`, run `npx vercel --prod`.
+* **Netlify:** `netlify.toml` sets the build (`npm run build`, publish `dist/`, Node 22). To redeploy, run
+  `npx netlify-cli deploy --build --prod` from `pulse-relay-3d/`, logging in and linking to the
+  `pulse-relay-3d` project when prompted. To deploy from Git instead, connect the
+  repository and set the base directory to `pulse-relay-3d`.
+* **Vercel:** `vercel.json` pins the same build. Import the repository at vercel.com/new with **Root
+  Directory** `pulse-relay-3d`, or run `npx vercel --prod` from `pulse-relay-3d/`.
 
 ## How to play
 

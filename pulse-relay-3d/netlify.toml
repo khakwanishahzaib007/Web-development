@@ -1,0 +1,8 @@
+# Build settings for Git-based continuous deployment (and `netlify deploy --build`).
+# Manual deploys upload the prebuilt dist/ folder as-is.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
