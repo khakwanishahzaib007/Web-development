@@ -64,7 +64,7 @@ function RelayButton({ kind, hud, controller }: { kind: RelayKind; hud: HudState
       aria-pressed={active}
       aria-label={`${meta.name}, ${RELAY_COST[kind]} scrap, key ${meta.key}`}
       title={meta.name}
-      className={`panel notch group flex w-[118px] items-center gap-2 px-2.5 py-2 text-left transition lg:w-[146px] ${active ? '' : 'opacity-75 hover:opacity-100'}`}
+      className={`panel notch group flex w-[118px] items-center gap-1.5 px-2 py-2 text-left transition lg:w-[146px] lg:gap-2 lg:px-2.5 ${active ? '' : 'opacity-75 hover:opacity-100'}`}
       style={{ borderColor: active ? meta.color : undefined, boxShadow: active ? `0 0 22px -8px ${meta.color}` : undefined }}
     >
       <RelayGlyph kind={kind} size={30} />
@@ -72,7 +72,7 @@ function RelayButton({ kind, hud, controller }: { kind: RelayKind; hud: HudState
         <span className="hidden whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.1em] lg:block" style={{ color: meta.color }}>
           {meta.name}
         </span>
-        <span className={`text-[11px] tabular-nums ${affordable ? 'text-slate-300' : 'text-threat'}`}>⌬ {RELAY_COST[kind]}</span>
+        <span className={`whitespace-nowrap text-[11px] tabular-nums ${affordable ? 'text-slate-300' : 'text-threat'}`}>⌬ {RELAY_COST[kind]}</span>
       </span>
       <span className="ml-auto self-start">
         <Kbd>{meta.key}</Kbd>
@@ -114,7 +114,7 @@ export function Hud({ hud, controller }: { hud: HudState; controller: GameContro
       </div>
 
       {/* Top-center: core integrity + boss */}
-      <div className="absolute left-1/2 top-3 w-[min(34vw,440px)] -translate-x-1/2 sm:top-5 xl:w-[min(40vw,440px)]">
+      <div className="absolute left-1/2 top-3 w-[min(32vw,440px)] -translate-x-1/2 sm:top-5 lg:w-[min(34vw,440px)] xl:w-[min(40vw,440px)]">
         <div className="panel notch px-4 py-2.5">
           <div className="flex items-baseline justify-between">
             <span className="label">Core integrity</span>
@@ -143,8 +143,9 @@ export function Hud({ hud, controller }: { hud: HudState; controller: GameContro
         </div>
       </div>
 
-      {/* Top-right: economy */}
-      <div className="absolute right-3 top-3 sm:right-5 sm:top-5">
+      {/* Top-right: economy. Below lg the panel and chip row keep their own widths (and the camera chip
+          drops its preset name) so neither reaches the centred core panel. */}
+      <div className="absolute right-3 top-3 flex flex-col items-end sm:right-5 sm:top-5 lg:items-stretch">
         <div className="panel notch flex gap-4 px-4 py-3 xl:gap-5">
           <div>
             <div className="label">Scrap</div>
@@ -161,7 +162,7 @@ export function Hud({ hud, controller }: { hud: HudState; controller: GameContro
         </div>
         <div className="pointer-events-auto mt-2 flex justify-end gap-2">
           <button className="btn btn-ghost !px-2 !py-1 !text-[10px]" onClick={() => controller.cycleCamera()} title="Cycle camera (C)">
-            ◎ {hud.cameraPreset} <Kbd>C</Kbd>
+            ◎ <span className="hidden lg:inline">{hud.cameraPreset}</span> <Kbd>C</Kbd>
           </button>
           <button className="btn btn-ghost !px-2 !py-1 !text-[10px]" onClick={() => controller.pause()} title="Pause (P / Esc)">
             ❚❚ <Kbd>P</Kbd>
@@ -210,14 +211,14 @@ export function Hud({ hud, controller }: { hud: HudState; controller: GameContro
       {/* Bottom-center: build bar + pulse. Below 1100px it centres in the space left of the bottom-right
           corner, which hosts may claim for a badge (Netlify's is a 201×64 frame that also takes clicks). */}
       <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center pl-3 pr-[224px] sm:bottom-5 min-[1100px]:px-0">
-        <div className="pointer-events-auto flex items-end gap-2">
+        <div className="pointer-events-auto flex items-end gap-1.5 lg:gap-2">
           {(['deflector', 'splitter', 'arc'] as RelayKind[]).map((k) => (
             <RelayButton key={k} kind={k} hud={hud} controller={controller} />
           ))}
           <button
             onClick={() => controller.toggleRecycle()}
             aria-pressed={hud.recycleMode}
-            className={`panel notch flex h-[52px] w-[64px] flex-col items-center justify-center text-[10px] uppercase tracking-[0.14em] ${hud.recycleMode ? 'text-threat' : 'text-slate-400 hover:text-slate-200'}`}
+            className={`panel notch flex h-[52px] w-[56px] flex-col items-center justify-center lg:w-[64px] text-[10px] uppercase tracking-[0.14em] ${hud.recycleMode ? 'text-threat' : 'text-slate-400 hover:text-slate-200'}`}
             style={{ borderColor: hud.recycleMode ? '#ff4d73' : undefined }}
             title="Recycle mode (X)"
           >
@@ -228,7 +229,7 @@ export function Hud({ hud, controller }: { hud: HudState; controller: GameContro
           </button>
           <button
             onClick={() => controller.firePulse()}
-            className="panel notch relative flex h-[52px] w-[120px] flex-col justify-center px-3 text-left"
+            className="panel notch relative flex h-[52px] w-[112px] flex-col justify-center px-3 text-left lg:w-[120px]"
             style={{ borderColor: pulseReady ? '#5cf2ff' : undefined, boxShadow: pulseReady ? '0 0 26px -6px #5cf2ff' : undefined }}
             title="Pulse burst at reticle (Space)"
           >
