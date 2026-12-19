@@ -9,7 +9,7 @@ import { DARK, LIGHT, MONO, UIProvider } from '../theme';
 /* The whole page in a browser window. The cursor clicks the theme toggle and dark mode spreads
    out from it in a circle; then the camera pushes into the dark page, into the next scene. */
 
-export const DARK_DURATION = 176;
+export const DARK_DURATION = 194;
 const WIN_W = PAGE_W;
 const CHROME_H = 46;
 const PAGE_H = 840;
@@ -63,7 +63,7 @@ export const DarkMode: React.FC = () => {
   const { fps } = useVideoConfig();
 
   const enter = sp(frame, fps, 0, SMOOTH, 44);
-  const push = ramp(frame, 128, DARK_DURATION, EASE_IN);
+  const push = ramp(frame, 146, DARK_DURATION, EASE_IN);
   const scale = interpolate(enter, [0, 1], [0.86, 1]) * interpolate(push, [0, 1], [1, 2.6]);
   const rx = (1 - enter) * 16;
   const y = (1 - enter) * 140 + drift(frame, 4, 3);

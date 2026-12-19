@@ -11,7 +11,7 @@ import { LIGHT, UIProvider } from '../theme';
 /* 03 · Charts in a click: monthly revenue draws in as an area chart, the tooltip lands on the
    December peak, then the cursor switches the chart type to Bar and the bars spring up. */
 
-export const CHART_DURATION = 284;
+export const CHART_DURATION = 254;
 const U = 1.3;
 const W = 1020;
 const PAD = 20 * U;
@@ -22,7 +22,7 @@ const TYPES = [
   { id: 'pie', label: 'Pie', icon: I.pie },
 ];
 const SEG_W = 92 * U; // one segment of the chart-type control
-const CLICK = 168; // frame the cursor clicks "Bar"
+const CLICK = 158; // frame the cursor clicks "Bar"
 
 export const Chart: React.FC = () => {
   const frame = useCurrentFrame();
@@ -39,11 +39,11 @@ export const Chart: React.FC = () => {
   // Cursor (card coordinates): enters from below right, travels to the "Bar" segment, clicks, drifts off.
   const segY = PAD + 95 * U; // vertical centre of the segmented control
   const barX = PAD + SEG_W / 2;
-  const cx = kf(frame, [[118, 900], [160, barX + 12], [196, barX + 12], [236, 560]], IN_OUT);
-  const cy = kf(frame, [[118, 760], [160, segY + 6], [196, segY + 6], [236, 820]], IN_OUT);
+  const cx = kf(frame, [[110, 900], [150, barX + 12], [182, barX + 12], [214, 560]], IN_OUT);
+  const cy = kf(frame, [[110, 760], [150, segY + 6], [182, segY + 6], [214, 820]], IN_OUT);
   const press = ramp(frame, CLICK - 6, CLICK, EXPO_OUT) * (1 - ramp(frame, CLICK + 4, CLICK + 12, EXPO_OUT));
   const ripple = ramp(frame, CLICK, CLICK + 26, EXPO_OUT);
-  const cursorOpacity = ramp(frame, 118, 132) * (1 - ramp(frame, 214, 236));
+  const cursorOpacity = ramp(frame, 110, 124) * (1 - ramp(frame, 194, 214));
 
   const pillX = mix(2 * SEG_W, 0, sel);
 

@@ -9,4 +9,6 @@ Config.setCrf(18);
 Config.setX264Preset('slow');
 Config.setPixelFormat('yuv420p');
 Config.setColorSpace('bt709');
+Config.setAudioCodec('aac');
+Config.setAudioBitrate('192k');
 Config.setOverwriteOutput(true);

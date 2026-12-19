@@ -1,5 +1,5 @@
 import React from 'react';
-import { AbsoluteFill, Sequence } from 'remotion';
+import { AbsoluteFill, Audio, interpolate, Sequence, staticFile } from 'remotion';
 import { Backdrop, Grain } from './components/Backdrop';
 import { Chart, CHART_DURATION } from './scenes/Chart';
 import { DarkMode, DARK_DURATION } from './scenes/DarkMode';
@@ -11,6 +11,11 @@ import { Table, TABLE_DURATION } from './scenes/Table';
 import { LIGHT } from './theme';
 
 export const FPS = 60;
+
+/* Soundtrack: ElevenLabs Music v2.5, 120 BPM (a beat every 30 frames), sections change on the bars at
+   10 s, 16 s and 24 s. Scene lengths are set so cuts land on beats: summary at 6.0 s, chart at 12.5 s,
+   table at 16.5 s, the dark-mode toggle click at 22.5 s and the privacy line at 24.0 s. */
+const SOUNDTRACK = staticFile('audio/soundtrack.mp3');
 
 /* Scenes overlap slightly: each one starts entering while the previous one is leaving. */
 const OVERLAP = 16;
@@ -45,5 +50,6 @@ export const LaunchVideo: React.FC = () => (
       </Sequence>
     ))}
     <Grain opacity={0.055} />
+    <Audio src={SOUNDTRACK} volume={(f) => interpolate(f, [TOTAL_FRAMES - 30, TOTAL_FRAMES - 1], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })} />
   </AbsoluteFill>
 );

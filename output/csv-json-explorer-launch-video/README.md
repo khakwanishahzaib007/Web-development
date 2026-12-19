@@ -2,7 +2,7 @@
 
 A 30-second launch video for [`csv-json-data-explorer`](../../csv-json-data-explorer), written as code with [Remotion](https://www.remotion.dev) (React + TypeScript). Every frame is rendered from this source, so copy, timing and data can all be changed and re-rendered.
 
-**Rendered file:** [`../csv-json-explorer-launch-1080p60.mp4`](../csv-json-explorer-launch-1080p60.mp4): 1920×1080, 60 fps, H.264 (High, yuv420p, BT.709), 30.5 s, about 14 MB, no audio track.
+**Rendered file:** [`../csv-json-explorer-launch-1080p60.mp4`](../csv-json-explorer-launch-1080p60.mp4): 1920×1080, 60 fps, H.264 (High, yuv420p, BT.709), 30.3 s, about 15 MB, with a stereo AAC soundtrack (−14 LUFS).
 **Preview page with chapters:** [`../csv-json-explorer-launch-player.html`](../csv-json-explorer-launch-player.html) (open it in a browser).
 
 ## Storyboard
@@ -24,6 +24,7 @@ A 30-second launch video for [`csv-json-data-explorer`](../../csv-json-data-expl
 - **Real data.** [`src/data.ts`](src/data.ts) is the app's own E-Commerce sample generator, ported line for line, with the same summaries the app computes (KPIs, schema, monthly revenue, search matches, sort order). Every number on screen is what the app shows for that data.
 - **The app's look.** Colour tokens come from the app's `index.css` (light and dark), the chart palette from `App.tsx`, the icons are the app's own paths, and the type is Geist, the app's typeface. UI sizes are the app's pixel values times a scale factor `u` (1 in the browser shot, 1.3–1.45 in close-ups).
 - **Motion.** Nothing moves linearly. UI uses Remotion springs, or `cubic-bezier(0.16, 1, 0.3, 1)` for eased ramps, and exits accelerate away. Feature cards sit at a slight 3D angle and drift like a hand-held camera. A fine grain over the frame also dithers the gradients against banding.
+- **Soundtrack.** [`public/audio/soundtrack.mp3`](public/audio/soundtrack.mp3), generated with ElevenLabs Music v2.5 (instrumental, 31 s): minimal electronic at 120 BPM, building over the first 5 s, steady through the features, dropping to a pad at 24 s and resolving under the end card. At 120 BPM a beat is 30 frames, and the scene lengths are set so cuts land on beats: summary at 6.0 s, chart at 12.5 s, table at 16.5 s, the dark-mode click at 22.5 s and "Nothing leaves your browser." at 24.0 s, where the music drops away. The last half second fades out in `LaunchVideo.tsx`.
 - **Hand-offs.** Scenes overlap by 16 frames. The outgoing caption is gone before the next one rises, and the cards cross-fade for a few frames.
 
 ## Commands
@@ -71,4 +72,5 @@ To change wording, edit the scene files. To change pacing, edit each scene's `*_
 ## Licences
 
 - Geist and Geist Mono are under the SIL Open Font License ([`public/fonts/OFL-Geist.txt`](public/fonts/OFL-Geist.txt)).
+- The soundtrack was generated on the owner's ElevenLabs account; whether it can be used commercially depends on that account's plan.
 - Remotion is free for individuals and for companies of up to 3 people; larger companies need a company licence. See [remotion.dev/license](https://www.remotion.dev/license).
