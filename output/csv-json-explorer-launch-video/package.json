@@ -1,0 +1,25 @@
+{
+  "name": "csv-json-explorer-launch-video",
+  "private": true,
+  "version": "1.0.0",
+  "description": "30-second launch video for the CSV & JSON Data Explorer, built with Remotion.",
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "remotion render LaunchVideo ../csv-json-explorer-launch-1080p60.mp4",
+    "still": "remotion still LaunchVideo out/still.png --frame=880",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "@remotion/fonts": "4.0.550",
+    "@remotion/paths": "4.0.550",
+    "geist": "1.10.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.32",
+    "typescript": "^5.9.3"
+  }
+}

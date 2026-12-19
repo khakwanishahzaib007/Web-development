@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Explorer launch video</title>
+<meta name="claude:search" content="A 30-second launch video for a browser-based CSV and JSON data explorer, shown in a video player with scene chapters. Click a chapter to jump to that part: the hook, dropping a file, the summary cards, type detection, charts, search and sort, dark mode and the end card. Aluminium-grey page with black type and an orange accent, like a product launch reel or promo trailer page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#fff,#1c1d20);--line:light-dark(#d6d8dc,#33353a);--ink:light-dark(#0b0b0c,#eeeff1);--ink2:light-dark(#55585e,#9a9da4);--accent:light-dark(#ff4f00,#ff6a26)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:32px 20px 56px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;font-weight:600;letter-spacing:-0.035em;margin:0}
+.meta{margin:10px 0 24px;color:var(--ink2)}
+video{display:block;width:100%;aspect-ratio:16/9;background:#141517;border-radius:14px;border:1px solid var(--line);box-shadow:0 1px 2px rgba(16,17,19,.06),0 24px 60px -24px rgba(16,17,19,.35)}
+h2{font-size:17px;font-weight:600;margin:32px 0 12px}
+ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:10px}
+button{all:unset;box-sizing:border-box;display:flex;gap:12px;align-items:baseline;width:100%;min-height:52px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);cursor:pointer}
+button:hover{border-color:var(--ink2)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-current=true]{border-color:var(--accent)}
+button[aria-current=true] time{color:var(--accent)}
+time{font-variant-numeric:tabular-nums;color:var(--ink2);font-weight:500;flex:none}
+.note{margin-top:28px;color:var(--ink2);font-size:15px;max-width:70ch}
+code{font-size:14px;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+  <h1>Data Explorer launch video</h1>
+  <p class="meta">30 seconds · 1920 × 1080 · 60 fps · no audio</p>
+  <video id="v" src="csv-json-explorer-launch-1080p60.mp4" poster="csv-json-explorer-launch-poster.jpg" controls muted playsinline preload="metadata"></video>
+
+  <h2>Scenes</h2>
+  <ol id="chapters"></ol>
+
+  <p class="note">Rendered with Remotion from the source in <code>csv-json-explorer-launch-video/</code>. Every number on screen comes from the app's own E-Commerce sample data, and the colours, icons and Geist type are the app's own.</p>
+</main>
+<script>
+{
+  const chapters = [
+    [0, 'Rows. Columns. Chaos.'],
+    [2.6, 'Drop a file'],
+    [5.93, 'Instant summary'],
+    [9.23, 'Types, detected'],
+    [12.5, 'Charts in a click'],
+    [16.97, 'Search, sort, export'],
+    [21.7, 'Dark mode'],
+    [24.2, 'Nothing leaves your browser'],
+    [26.77, 'End card'],
+  ];
+  const v = document.getElementById('v');
+  const list = document.getElementById('chapters');
+  const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  list.innerHTML = chapters.map(([t, name], i) => `<li><button type="button" data-i="${i}"><time>${clock(t)}</time><span>${name}</span></button></li>`).join('');
+  const buttons = [...list.querySelectorAll('button')];
+  list.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    v.currentTime = chapters[+b.dataset.i][0] + 0.01;
+    v.play().catch(() => {});
+  });
+  const mark = () => {
+    let cur = 0;
+    chapters.forEach(([t], i) => { if (v.currentTime >= t) cur = i; });
+    buttons.forEach((b, i) => b.setAttribute('aria-current', String(i === cur)));
+  };
+  v.addEventListener('timeupdate', mark);
+  v.addEventListener('seeked', mark);
+  mark();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) v.play().catch(() => {});
+}
+</script>
+</body>
+</html>
