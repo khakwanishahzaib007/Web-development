@@ -425,7 +425,7 @@
   const exportRows = guard(async (format) => {
     if (state.view.hi === state.view.lo) throw new Error('No events match the current filter, so there is nothing to export');
     const { blob, records } = await client.request('export', { format, descending: state.descending });
-    download(blob, `pulsestream-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.${format}`);
+    await download(blob, `pulsestream-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.${format}`);
     notify(`Exported ${integer(records)} events as ${format.toUpperCase()}`);
   });
 
