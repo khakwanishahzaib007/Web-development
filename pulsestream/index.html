@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PulseStream</title>
+<meta name="description" content="Browser-native log, trace and telemetry anomaly explorer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2334D399' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12h5l3-8 4 16 3-8h5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/pulsestream.css">
+</head>
+<body>
+<header class="command-bar">
+  <h1 class="brand">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>PulseStream
+  </h1>
+
+  <div class="query" id="query-box">
+    <svg class="lens" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+    <input id="query" type="text" role="combobox" aria-expanded="false" aria-controls="suggestions" aria-autocomplete="list"
+      aria-label="Search query" aria-describedby="query-status" autocomplete="off" autocapitalize="off" spellcheck="false"
+      placeholder='level:ERROR service:payment-api latency&gt;250'>
+    <button type="button" class="btn icon" id="query-clear" aria-label="Clear query" title="Clear query" hidden>✕</button>
+    <button type="button" class="btn icon mono" id="regex-toggle" aria-pressed="false" title="Treat the whole query as a regular expression">.*</button>
+    <button type="button" class="btn icon" id="saved-button" popovertarget="saved-menu" aria-label="Saved queries" title="Saved queries">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4.5L6 20z"/></svg>
+    </button>
+    <ul id="suggestions" role="listbox" aria-label="Query suggestions" hidden></ul>
+  </div>
+
+  <div class="actions">
+    <label class="select"><span class="sr-only">Time window</span>
+      <select id="window">
+        <option value="all">All time</option>
+        <option value="60000">Last 1 min</option>
+        <option value="300000">Last 5 min</option>
+        <option value="900000">Last 15 min</option>
+        <option value="3600000">Last 1 hour</option>
+        <option value="86400000">Last 24 hours</option>
+        <option value="custom" hidden>Custom range</option>
+      </select>
+    </label>
+    <button type="button" class="btn" id="live" aria-pressed="false" title="Start or pause live simulated traffic (l)"><i class="live-dot"></i><span>Go live</span></button>
+    <button type="button" class="btn" id="inject" title="Add a 10-second incident to the live traffic" hidden>Inject incident</button>
+    <div class="split">
+      <button type="button" class="btn" id="generate">Generate 100k</button>
+      <button type="button" class="btn icon" popovertarget="generate-menu" aria-label="Choose dataset size" title="Choose dataset size">▾</button>
+    </div>
+    <button type="button" class="btn" id="upload" title="Open a JSON, NDJSON, CSV or text log. You can also drop a file anywhere">Upload</button>
+    <input type="file" id="file" accept=".json,.ndjson,.jsonl,.csv,.tsv,.log,.txt" hidden>
+    <button type="button" class="btn" id="paste">Paste</button>
+    <button type="button" class="btn" popovertarget="export-menu" title="Export the rows that match the current filter">Export</button>
+    <button type="button" class="btn icon" id="theme" aria-label="Switch theme" title="Switch theme">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>
+    </button>
+    <button type="button" class="btn icon" popovertarget="settings-menu" aria-label="Settings" title="Settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="8.500" cy="17" r="2.500"/></svg>
+    </button>
+  </div>
+  <div class="progress" id="progress" role="progressbar" aria-label="Loading data" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
+</header>
+
+<div class="query-status">
+  <span id="query-status" role="status">Starting…</span>
+  <button type="button" class="chip" id="range-chip" title="Clear the time range" hidden></button>
+  <button type="button" class="btn small" id="cancel" hidden>Cancel</button>
+</div>
+
+<section class="kpis" id="kpis" aria-label="Metrics for the current filter"></section>
+
+<main>
+  <div class="workspace">
+    <section class="overview">
+      <div class="chart">
+        <div class="legend" id="legend" aria-label="Severity legend"></div>
+        <div class="canvas-wrap">
+          <canvas id="timeline" tabindex="0" role="img" aria-label="Log volume by severity and p95 latency over time. Use the left and right arrow keys to read values and Enter to zoom."></canvas>
+          <div class="tooltip" id="tooltip" hidden></div>
+        </div>
+      </div>
+      <aside class="anomalies" aria-label="Detected anomalies">
+        <h2>Anomalies <span id="anomaly-count" class="muted"></span></h2>
+        <ul id="anomaly-list"></ul>
+      </aside>
+    </section>
+    <div class="table-wrap">
+      <div id="table" class="table" role="grid" aria-label="Log events" tabindex="0"></div>
+      <button type="button" class="pill" id="new-rows" hidden></button>
+    </div>
+  </div>
+  <aside class="drawer" id="drawer" aria-label="Event inspector" hidden></aside>
+</main>
+
+<footer class="telemetry" aria-label="Performance telemetry">
+  <span title="Frames per second, measured with requestAnimationFrame">FPS <b id="t-fps">–</b></span>
+  <span title="Row elements in the page compared with rows matching the filter">DOM <b id="t-dom">0 / 0 rows</b></span>
+  <span title="Time spent filtering and sorting in the engine">Query <b id="t-query">–</b></span>
+  <span title="Where the engine runs">Engine <b id="t-engine">–</b></span>
+  <span class="grow"></span>
+  <button type="button" class="link" id="help">Keyboard shortcuts</button>
+</footer>
+
+<div popover id="generate-menu" class="menu">
+  <button type="button" data-generate="10000">10,000 events</button>
+  <button type="button" data-generate="50000">50,000 events</button>
+  <button type="button" data-generate="100000">100,000 events</button>
+  <button type="button" data-generate="250000">250,000 events</button>
+</div>
+<div popover id="export-menu" class="menu">
+  <button type="button" data-export="json">Export as JSON</button>
+  <button type="button" data-export="csv">Export as CSV</button>
+</div>
+<div popover id="saved-menu" class="menu wide">
+  <button type="button" id="save-query">Save current query</button>
+  <div id="saved-list"></div>
+</div>
+<div popover id="settings-menu" class="menu wide form">
+  <label>Buffer size
+    <select id="set-capacity"><option value="50000">50,000 events</option><option value="100000">100,000 events</option><option value="250000">250,000 events</option></select></label>
+  <label>Live traffic
+    <select id="set-rate"><option value="50">50 events/s</option><option value="200">200 events/s</option><option value="1000">1,000 events/s</option><option value="5000">5,000 events/s</option></select></label>
+  <label>Anomaly method
+    <select id="set-method"><option value="both">Z-score and IQR agree</option><option value="zscore">Z-score only</option><option value="iqr">IQR only</option></select></label>
+  <label>Sensitivity
+    <select id="set-sensitivity"><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></label>
+  <label>Row height
+    <select id="set-density"><option value="24">Compact</option><option value="28">Default</option><option value="36">Relaxed</option></select></label>
+  <fieldset id="set-columns"><legend>Columns</legend></fieldset>
+  <button type="button" class="btn" id="clear-data">Clear buffer</button>
+</div>
+
+<dialog id="paste-dialog" aria-labelledby="paste-title">
+  <form method="dialog">
+    <h2 id="paste-title">Paste a payload</h2>
+    <p class="muted">JSON, NDJSON, CSV with a header row, or plain log lines.</p>
+    <textarea id="paste-text" rows="14" spellcheck="false" aria-label="Payload"
+      placeholder='{"timestamp":"2026-01-31T09:00:00Z","level":"ERROR","service":"payment-api","status":503,"latency_ms":812,"message":"timeout contacting card network"}'></textarea>
+    <p id="paste-status" class="muted" role="status">Nothing pasted yet.</p>
+    <div class="dialog-actions">
+      <button type="submit" class="btn" value="cancel" formnovalidate>Cancel</button>
+      <button type="button" class="btn" id="paste-append" disabled>Add to buffer</button>
+      <button type="button" class="btn primary" id="paste-replace" disabled>Replace buffer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="help-dialog" aria-labelledby="help-title">
+  <form method="dialog">
+    <h2 id="help-title">Keyboard shortcuts</h2>
+    <dl class="keys">
+      <dt><kbd>/</kbd></dt><dd>Search</dd>
+      <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next or previous row</dd>
+      <dt><kbd>Enter</kbd></dt><dd>Inspect the selected row</dd>
+      <dt><kbd>g</kbd> <kbd>G</kbd></dt><dd>First or last row</dd>
+      <dt><kbd>l</kbd></dt><dd>Start or pause live traffic</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Close the inspector, then clear the time range</dd>
+    </dl>
+    <h2>Query syntax</h2>
+    <dl class="keys">
+      <dt><code>level&gt;=WARN</code></dt><dd>Levels are ordered: DEBUG, INFO, WARN, ERROR, FATAL</dd>
+      <dt><code>status:5xx latency&gt;1.5s</code></dt><dd>Adjacent terms must all match</dd>
+      <dt><code>service:(auth* OR payment-api)</code></dt><dd>Value groups and wildcards</dd>
+      <dt><code>-level:INFO "timeout"</code></dt><dd>Exclude a term; quote text with spaces</dd>
+      <dt><code>message:/deadlock|reserved/i</code></dt><dd>Regular expression</dd>
+      <dt><code>path:/v1/orders* region:eu-west-1</code></dt><dd>Any payload attribute</dd>
+    </dl>
+    <div class="dialog-actions"><button type="submit" class="btn primary">Done</button></div>
+  </form>
+</dialog>
+
+<div class="drop-overlay" id="drop-overlay" hidden><p>Drop to load this file<br><small>It is read in your browser and never uploaded.</small></p></div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<noscript>PulseStream needs JavaScript.</noscript>
+
+<!-- Classic scripts, not ES modules: browsers refuse modules on file:// pages. -->
+<script src="js/core/runtime.js"></script>
+<script src="js/core/ring-buffer.js"></script>
+<script src="js/core/query.js"></script>
+<script src="js/core/stats.js"></script>
+<script src="js/core/anomaly.js"></script>
+<script src="js/core/trace.js"></script>
+<script src="js/core/parsers.js"></script>
+<script src="js/core/generator.js"></script>
+<script src="js/core/engine.js"></script>
+<script src="js/ui/dom.js"></script>
+<script src="js/ui/engine-client.js"></script>
+<script src="js/ui/virtual-table.js"></script>
+<script src="js/ui/timeline.js"></script>
+<script src="js/ui/inspector.js"></script>
+<script src="js/ui/app.js"></script>
+</body>
+</html>
