@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { openSqlite } from '../db/client.js';
+import { mergedMinutes } from '../server/services/analytics.js';
+import { addDays, clinicNow } from '../server/lib/time.js';
+
+test('clinic dates follow the clinic timezone, not the server', () => {
+  const at = new Date('2026-03-10T03:30:00Z');
+  assert.deepEqual(clinicNow('America/New_York', at), { date: '2026-03-09', time: '23:30' });
+  assert.deepEqual(clinicNow('Asia/Karachi', at), { date: '2026-03-10', time: '08:30' });
+  assert.equal(addDays('2026-02-28', 1), '2026-03-01');
+});
+
+test('overlapping consultations are not counted twice', () => {
+  const m = 60000;
+  assert.equal(mergedMinutes([[0, 30 * m], [10 * m, 20 * m], [25 * m, 40 * m], [60 * m, 70 * m]]), 50);
+});
+
+test('work outside a transaction is not swept into its rollback', async () => {
+  const db = openSqlite(':memory:');
+  await db.exec('CREATE TABLE t (n INTEGER)');
+  const failing = db.tx(async () => {
+    await db.run('INSERT INTO t VALUES (1)');
+    await new Promise((r) => setTimeout(r, 20));
+    await db.tx(() => db.run('INSERT INTO t VALUES (2)'));
+    throw new Error('boom');
+  });
+  const outside = new Promise((r) => setTimeout(r, 5)).then(() => db.run('INSERT INTO t VALUES (3)'));
+  await assert.rejects(failing, /boom/);
+  await outside;
+  assert.deepEqual(await db.all('SELECT n FROM t'), [{ n: 3 }]);
+  await db.close();
+});

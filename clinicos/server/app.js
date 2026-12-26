@@ -1,0 +1,82 @@
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import { rateLimit } from 'express-rate-limit';
+import helmet from 'helmet';
+import { allow, createAuth } from './auth.js';
+import { createEvents } from './lib/events.js';
+import { HttpError } from './lib/errors.js';
+import { analyticsRoutes } from './routes/analytics.js';
+import { authRoutes } from './routes/auth.js';
+import { billingRoutes } from './routes/billing.js';
+import { patientRoutes } from './routes/patients.js';
+import { publicBookingRoutes } from './routes/public-booking.js';
+import { queueRoutes } from './routes/queue.js';
+import { visitRoutes } from './routes/visits.js';
+
+const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
+
+export function createApp({ db, config }) {
+  const app = express();
+  app.set('trust proxy', config.trustProxy);
+  app.disable('x-powered-by');
+  app.use(helmet({
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        defaultSrc: ["'self'"], imgSrc: ["'self'", 'data:'], objectSrc: ["'none'"],
+        baseUri: ["'none'"], frameAncestors: ["'none'"], formAction: ["'self'"],
+      },
+    },
+    strictTransportSecurity: config.cookieSecure,
+  }));
+
+  const limit = (max, message) => rateLimit({
+    windowMs: 15 * 60_000, limit: max, standardHeaders: 'draft-8', legacyHeaders: false,
+    skip: () => !config.rateLimits,
+    handler: () => { throw new HttpError(429, message); },
+  });
+  const events = createEvents();
+  const auth = createAuth({ db, config });
+  const context = {
+    db, auth, config, events,
+    loginLimit: limit(20, 'Too many sign-in attempts. Try again in 15 minutes.'),
+    bookingLimit: limit(20, 'Too many bookings from this connection. Try again later or call the clinic.'),
+  };
+
+  const api = express.Router();
+  api.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    // A JSON body cannot be sent cross-site without a CORS preflight, which this app never grants.
+    if (!['GET', 'HEAD'].includes(req.method) && !req.is('application/json')) throw new HttpError(415, 'Send JSON.');
+    next();
+  });
+  api.use(express.json({ limit: '200kb' }));
+  api.use('/auth', authRoutes(context));
+  api.use('/public', publicBookingRoutes(context));
+  api.use(auth.requireUser);
+  api.get('/events', allow('queue:read'), (req, res) => events.subscribe(req.clinic.id, req, res));
+  api.use('/patients', patientRoutes());
+  api.use('/visits', visitRoutes(context));
+  api.use('/billing', billingRoutes(context));
+  api.use('/analytics', analyticsRoutes());
+  api.use(queueRoutes(context));
+  api.use(() => { throw new HttpError(404, 'Not found.'); });
+  api.use((error, _req, res, next) => {
+    if (res.headersSent) return next(error);
+    const status = error.status ?? 500;
+    if (status >= 500) console.error(error);
+    const message = status >= 500 ? 'Something went wrong on our side. Try again.'
+      : error.type === 'entity.parse.failed' ? 'That request was not valid JSON.' : error.message;
+    res.status(status).json({ error: { message, fields: error.fields } });
+  });
+  app.use('/api', api);
+
+  app.use(express.static(PUBLIC, { index: false }));
+  app.get('/book/:slug', (_req, res) => res.sendFile('book.html', { root: PUBLIC }));
+  // Every other extensionless path is a screen of the staff app, routed in the browser.
+  app.use((req, res) => {
+    if (!['GET', 'HEAD'].includes(req.method) || /\.\w+$/.test(req.path)) return res.status(404).send('Not found');
+    res.sendFile('index.html', { root: PUBLIC });
+  });
+  return { app, events };
+}

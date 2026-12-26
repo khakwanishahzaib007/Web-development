@@ -1,0 +1,154 @@
+import { api, whenSignedOut } from './api.js';
+import { forgetDirectory, openWalkIn } from './components/appointment-forms.js';
+import { h, icon, replace } from './dom.js';
+import { setCurrency } from './format.js';
+import { go, match, route, startRouter } from './router.js';
+import { can, clinic, live, me, state } from './state.js';
+import { empty, openMenu, report, toast } from './ui.js';
+import { analyticsView } from './views/analytics.js';
+import { billingView, invoiceView } from './views/billing.js';
+import { loginView } from './views/login.js';
+import { patientView } from './views/patient.js';
+import { patientsView } from './views/patients.js';
+import { todayView } from './views/today.js';
+import { visitView } from './views/visit.js';
+
+const app = document.getElementById('app');
+const NAV = [
+  { path: '/today', label: 'Today', icon: 'today', key: 't', permission: 'queue:read' },
+  { path: '/patients', label: 'Patients', icon: 'patients', key: 'p', permission: 'patients:read' },
+  { path: '/billing', label: 'Billing', icon: 'billing', key: 'b', permission: 'billing:read' },
+  { path: '/analytics', label: 'Performance', icon: 'analytics', key: 'a', permission: 'analytics:read' },
+];
+const guarded = (permission, view) => Object.assign(view, { permission });
+route('/today', guarded('queue:read', todayView));
+route('/patients', guarded('patients:read', patientsView));
+route('/patients/:id', guarded('patients:read', patientView));
+route('/visits/:id', guarded('clinical:read', visitView));
+route('/billing', guarded('billing:read', billingView));
+route('/billing/:id', guarded('billing:read', invoiceView));
+route('/analytics', guarded('analytics:read', analyticsView));
+
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* not remembered */ } } };
+let screen = null;
+let navigation = 0;
+let main;
+
+/* ---------- shell ---------- */
+function toggleSidebar() {
+  const collapsed = app.dataset.sidebar !== 'collapsed';
+  app.dataset.sidebar = collapsed ? 'collapsed' : 'open';
+  store.set('clinicos.sidebar', app.dataset.sidebar);
+}
+function toggleTheme() {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+  store.set('clinicos.theme', dark ? 'dark' : 'light');
+}
+function showShortcuts() {
+  const rows = [['W', 'Walk-in check-in'], ['N', 'New appointment (on Today)'], ['J / K', 'Next / previous in the queue'], ['Enter', 'Do the highlighted action'], ['/', 'Search'],
+    ...NAV.filter((n) => can(n.permission)).map((n) => [`G then ${n.key.toUpperCase()}`, `Go to ${n.label}`]), ['[', 'Collapse the sidebar'], ['?', 'Show this list']];
+  const dialog = h('dialog', { 'aria-labelledby': 'keys-title' }, h('header', { class: 'dialog-head' }, h('h2', { id: 'keys-title' }, 'Keyboard shortcuts'), h('button', { class: 'btn btn-quiet btn-icon', type: 'button', 'aria-label': 'Close', onClick: () => dialog.close() }, icon('close'))),
+    h('div', { class: 'dialog-body' }, h('dl', { class: 'keys' }, rows.map(([k, what]) => [h('dt', null, h('kbd', null, k)), h('dd', null, what)]))));
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+async function copyBookingLink() {
+  const link = `${location.origin}/book/${clinic().slug}`;
+  try { await navigator.clipboard.writeText(link); toast('Booking link copied.'); } catch { toast(`Your booking link is ${link}`); }
+}
+async function signOut() {
+  try { await api.post('/auth/logout'); } catch (error) { report(error); return; }
+  showLogin();
+}
+function drawShell() {
+  app.dataset.sidebar = store.get('clinicos.sidebar') ?? (innerWidth < 1200 ? 'collapsed' : 'open');
+  main = h('main', { id: 'main', tabindex: -1 });
+  const role = { owner: 'Owner', doctor: me().specialty, receptionist: 'Reception' }[me().role];
+  replace(app, h('a', { class: 'skip', href: '#main', onClick: (e) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
+    h('aside', { class: 'sidebar' },
+      h('div', { class: 'brand' }, h('span', { class: 'ticket', data: { status: 'in_consultation' }, 'aria-hidden': 'true' }, icon('plus')), h('span', { class: 'label' }, clinic().name)),
+      h('nav', { 'aria-label': 'Main' }, NAV.filter((n) => can(n.permission)).map((n) => h('a', { href: n.path, title: n.label, data: { nav: n.path } }, icon(n.icon), h('span', { class: 'label' }, n.label)))),
+      h('div', { class: 'side-foot' },
+        h('button', { type: 'button', title: 'Copy booking link', onClick: copyBookingLink }, icon('link'), h('span', { class: 'label' }, 'Copy booking link')),
+        h('button', { type: 'button', class: 'collapse', title: 'Collapse sidebar (shortcut: [)', onClick: toggleSidebar }, icon('sidebar'), h('span', { class: 'label' }, 'Collapse sidebar')),
+        h('button', { type: 'button', class: 'account', title: me().full_name, 'aria-haspopup': 'menu', onClick: (e) => openMenu(e.currentTarget, [
+          { label: 'Keyboard shortcuts', onSelect: showShortcuts }, { label: 'Switch light or dark', onSelect: toggleTheme }, { label: 'Sign out', onSelect: signOut }]) },
+        h('span', { class: 'avatar', 'aria-hidden': 'true' }, me().full_name.replace(/^Dr\. /, '').split(' ').map((p) => p[0]).slice(0, 2).join('')),
+        h('span', { class: 'label' }, h('strong', null, me().full_name), h('span', { class: 'small muted' }, role))))), main);
+}
+
+/* ---------- navigation ---------- */
+async function render() {
+  if (!state.session) return;
+  const found = match(location.pathname);
+  if (!found) { go('/today', { replaceState: true }); return; }
+  screen?.destroy?.();
+  screen = null;
+  const mine = ++navigation;
+  for (const link of app.querySelectorAll('[data-nav]')) {
+    const on = location.pathname === link.dataset.nav || location.pathname.startsWith(`${link.dataset.nav}/`);
+    if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  }
+  // Each screen draws into its own element, so a slow one cannot overwrite the next.
+  const root = h('div', { class: 'view' });
+  try {
+    if (!can(found.view.permission)) throw Object.assign(new Error('Your role does not have access to this page.'), { status: 403 });
+    const opened = await found.view(root, found.params);
+    if (mine !== navigation) { opened?.destroy?.(); return; }
+    screen = opened;
+    document.title = `${opened.title} | ${clinic().name}`;
+  } catch (error) {
+    if (mine !== navigation || error.status === 401) return;
+    replace(root, h('div', { class: 'panel' }, empty(error.status === 404 ? 'This page does not exist' : 'This page could not be opened', error.message, h('a', { class: 'btn', href: '/today' }, 'Go to Today'))));
+  }
+  main.replaceChildren(root);
+  scrollTo(0, 0);
+  // Focus and scroll positions only take once the screen is on the page.
+  screen?.shown?.();
+}
+function showLogin() {
+  live.stop();
+  forgetDirectory();
+  screen?.destroy?.();
+  screen = null;
+  navigation += 1;
+  state.session = null;
+  delete app.dataset.sidebar;
+  document.querySelectorAll('dialog').forEach((d) => d.close());
+  document.title = 'Sign in | ClinicOS';
+  loginView(app, (session) => { enter(session); });
+}
+function enter(session) {
+  state.session = session;
+  setCurrency(session.clinic.currency);
+  drawShell();
+  live.start();
+  render();
+}
+
+/* ---------- keyboard ---------- */
+let leader = 0;
+addEventListener('keydown', (event) => {
+  if (!state.session || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+  if (event.target.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('dialog[open], .menu')) return;
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  const run = (fn) => { event.preventDefault(); fn(); };
+  if (Date.now() - leader < 1200) {
+    leader = 0;
+    const target = NAV.find((n) => n.key === key && can(n.permission));
+    if (target) run(() => go(target.path));
+    return;
+  }
+  if (key === 'g') leader = Date.now();
+  else if (screen?.keys?.[key]) run(screen.keys[key]);
+  else if (key === '/') run(() => go('/patients'));
+  else if (key === 'w') run(() => openWalkIn().catch(report));
+  else if (key === '[') run(toggleSidebar);
+  else if (key === '?') run(showShortcuts);
+});
+
+whenSignedOut(() => { if (state.session) { showLogin(); toast('Your session ended. Sign in again.', { error: true }); } });
+startRouter(render);
+api.get('/auth/me').then(enter, (error) => { showLogin(); if (error.status !== 401) report(error); });
