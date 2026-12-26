@@ -1,0 +1,138 @@
+# ClinicOS
+
+Multi-tenant practice management for small clinics, dentists and specialists.
+Stage 1: core architecture, sign-in and roles, patient records, live queue and calendar, billing, public booking, owner analytics.
+Stage 2: clinic registration, staff invitations and administration, services and clinic settings.
+Stage 3: audit log, two-factor sign-in, screen lock, encryption at rest, backups.
+Stage 4: email, with confirmations, reminders, invitations and password resets.
+
+## Run it
+
+Needs Node.js 20 or later.
+
+```bash
+npm install
+npm start
+```
+
+Open http://localhost:3000. Each start applies pending migrations, seeds the demo clinic if needed, and checks database integrity before listening. On a later day the demo clinic gets a fresh schedule.
+
+| Demo account | Role | Password |
+|---|---|---|
+| owner@demo.clinic | Owner | demo1234 |
+| okafor@demo.clinic | Doctor, general practice | demo1234 |
+| fischer@demo.clinic | Doctor, dentistry | demo1234 |
+| reception@demo.clinic | Reception | demo1234 |
+
+The patient booking page is at `/book/harbour-street`. Press `?` in the app for keyboard shortcuts.
+
+`npm test` runs the API suite on in-memory databases. `npm run db:reset` deletes the development database. Settings are listed in `.env.example`.
+
+## Structure
+
+```
+db/        client.js (driver adapter), migrations/, tenant.js, repositories/, seed.js
+server/    app.js, auth.js (sessions and permissions), services/ (rules), routes/ (HTTP)
+public/    the staff app and booking page: ES modules and CSS, no build step
+tests/     workflow, tenant isolation, roles, booking races, money
+```
+
+## How it holds together
+
+**Tenancy** is enforced three ways. The clinic comes from the signed session, never the request. Every query goes through `tenantDb`, which supplies `:clinicId` and refuses SQL that does not use it. Foreign keys are composite `(clinic_id, id)`, so the database rejects a row pointing into another clinic.
+
+**Roles**
+
+| | Owner | Doctor | Reception |
+|---|---|---|---|
+| Queue, calendar, patient details | yes | yes | yes |
+| Read notes and prescriptions | yes | yes | no |
+| Write notes and prescriptions | own visits, if they see patients | own visits | no |
+| Billing and cash drawer | yes | no | yes |
+| Performance dashboard | yes | no | no |
+| Staff, services, clinic settings, audit log | yes | no | no |
+
+**Accounts.** Clinics register at `/signup`; turn that off with `SIGNUPS_OPEN=false`. One email belongs to one clinic. Inviting someone or resetting a password creates a one-time link, which is emailed when email is set up and can always be copied. Links last 7 days (one hour when someone asks for their own reset), only their hash is stored, and a new one replaces the last. A new password, a reset or deactivation ends that person's existing sessions. People and services are deactivated or retired, never deleted, so history stays intact. Someone with open appointments cannot be deactivated, and a clinic always keeps one owner who can sign in.
+
+If an owner is locked out and no other owner can help, whoever runs the server can create a link:
+
+```bash
+npm run reset-link -- owner@example.com
+```
+
+Add `--clear-two-factor` if they also lost their phone and recovery codes.
+
+**Queue**: Scheduled → Checked in → In consultation → Completed, plus No-show and Cancelled. Tokens are issued in arrival order at check-in. Starting a consultation opens a visit, so every consultation can be documented and billed. Changes reach other open screens through server-sent events, which carry no patient data.
+
+**Money** is stored as integer hundredths, so three-decimal currencies such as KWD are not offered. The currency is fixed once a clinic has an invoice. Payments are append-only: setting an invoice back to Pending adds offsetting entries dated today.
+
+**Metrics**
+- Revenue: payments received that day, less reversals.
+- No-show rate: no-shows ÷ (no-shows + bookings that arrived). Walk-ins are excluded.
+- Average wait: check-in to consultation start.
+- Utilisation: time in consultation ÷ the doctor's working hours. Overlaps count once.
+
+## Email
+
+Set `SMTP_URL`, `MAIL_FROM` and `APP_URL` (see `.env.example`). Any provider with SMTP works. Without them, development saves each message to `data/outbox/` as an `.eml` file, and production sends nothing: invitations fall back to copied links.
+
+| Message | When |
+|---|---|
+| Booking confirmation | A booking is made online or at the desk, and there is an address |
+| Reminder | 2 hours to 3 days before, as the clinic chooses. Skipped if the booking was made later than that, or the patient opted out |
+| Cancellation | The clinic cancels a booking the patient had been emailed about |
+| Invitation, password reset | An owner creates one, or someone uses "Forgotten your password?" |
+
+Confirmations and reminders link to a page where the patient can cancel, which frees the time, or stop reminders. The link is the only credential, so whoever has the email can do this.
+
+- **Privacy.** Patient messages give the clinic, doctor, date and time. They leave out the service, the reason and the patient's name.
+- **Abuse.** A clinic can email nobody but its owner until that owner confirms their address. The demo clinic never sends through a real mail server.
+- **Delivery.** Messages are queued in the same transaction as the change behind them, and retried for about 14 hours. Settings, Email lists the last 100 and their state. A crash at the wrong moment can send one twice, but does not lose it.
+- **"Sent" means the mail server took it.** Later bounces are not tracked. Set up SPF, DKIM and DMARC for the sending domain, or messages will land in spam.
+
+## Security
+
+**Audit log** (Settings, Security). Records sign-ins, failed sign-ins, and every opening or change of a patient, visit, appointment, invoice, staff member, service or setting: who, when, from which address. It names the fields that changed, never their contents. A change and its entry are saved together or not at all. Repeat views by one person count once per ten minutes. Lists and searches are not logged, though they show names, phone numbers and allergies.
+
+Entries are chained with a key kept outside the database, so editing, inserting or removing one is detected and shown. The exception: deleting the *newest* entries leaves a shorter chain that still looks whole. Compare with a backup if you suspect that.
+
+**Two-factor sign-in** uses any authenticator app, with ten one-use recovery codes. An owner can require it for the whole clinic, and can clear it for someone who lost their phone. A password reset link does not bypass it.
+
+**Failed sign-ins.** Eight in a row pause an account for 15 minutes. The message is the same for a wrong password, an unknown email and a paused account.
+
+**Screen lock.** After 15 minutes without input, or on pressing `L`, the session ends on the server and the screen is covered. Signing back in returns to the same place with unsaved notes intact.
+
+**Encryption at rest** (AES-256-GCM). Encrypted: visit reasons, diagnoses, notes, prescriptions, allergies, flags, and patients' email, address, date of birth and blood group. **Not encrypted**, because they are searched, linked or added up: patient names, phone numbers, appointment times, services and invoices. Use an encrypted disk for those. Records from earlier versions are encrypted at the next start.
+
+**Backups.** One is made daily while the app runs, encrypted whole, read back and checked, and the newest 14 are kept in `BACKUP_DIR`. Put that on another machine or a synced folder. A failed backup is logged with `[backup] FAILED`; watch for it.
+
+```bash
+npm run backup
+```
+
+```bash
+npm run restore -- path/to/file.backup
+```
+
+Restoring needs the app stopped, checks the file first, and keeps the database it replaces.
+
+**The key.** `DATA_KEY` opens all of this, backups included. Keep a copy away from the server: if it is lost, nobody can recover the data. To change it, set the new key, put the old one in `DATA_KEY_PREVIOUS`, and restart. Keep the old one listed so older backups and audit entries can still be read and verified.
+
+## Moving to PostgreSQL
+
+1. Implement the contract documented at the top of `db/client.js` using `pg`, rewriting `:name` parameters to `$1…$n`.
+2. Migrations and queries avoid SQLite-only syntax, but have not yet been run on PostgreSQL.
+3. SQLite serialises writers, which is what makes slot, token and number allocation race-free. On PostgreSQL run `tx` as SERIALIZABLE with retries, or lock the clinic row first.
+4. Backups use SQLite's own copy function. Replace `copyTo` and restore with `pg_dump` and `pg_restore`.
+5. The mail queue assumes one app process. With several, claim messages using `FOR UPDATE SKIP LOCKED`.
+6. With more than one app server, back `server/lib/events.js` with LISTEN/NOTIFY and give the rate limiter a shared store.
+
+## Before real patients
+
+1. Set `NODE_ENV=production`, `JWT_SECRET` and `DATA_KEY`. The app refuses to start without the last two. Production does not create the demo clinic.
+2. Serve over HTTPS, and set `TRUST_PROXY` behind a proxy, or every audit entry shows the proxy's address.
+3. Set up email, then send yourself a test from Settings, Email. Your mail provider handles patient addresses and appointment times, so you may need a data-processing agreement with it (in the US, a BAA).
+4. Use an encrypted disk, send backups to another machine, and practise a restore.
+5. Have someone independent review the security, and check the health-privacy law where you operate (HIPAA, GDPR or local equivalents). This software alone does not make a clinic compliant.
+
+Not built yet: moving a doctor's appointments to a colleague, holidays and time off, data export or erasure for a patient, retention rules, SMS, moving an appointment from the email link (patients cancel and rebook), tax on invoices, subscription billing for clinics. Prescriptions are **not** checked against allergies; allergies are only displayed beside the builder.

@@ -5,3 +5,4 @@ This serves as my coding fundamentals practice space. This repository contains m
 
 - [PulseStream](pulsestream/): real-time log, trace and telemetry anomaly explorer in vanilla JavaScript
 - [CSV & JSON data explorer](csv-json-data-explorer/): single-file React and TypeScript app
+- [ClinicOS](clinicos/): multi-tenant practice management for small clinics, with Express, SQLite and vanilla JavaScript
