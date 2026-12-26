@@ -24,3 +24,4 @@ h1 { font-size: 2rem; }
 .stack-actions { display: grid; gap: var(--s3); justify-items: center; }
 .btn-link { min-height: 0; padding: 0; border: 0; background: none; color: var(--brand); font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
 .btn-link:hover { background: none; color: var(--brand-hover); }
+.demo-note { margin-bottom: var(--s5); padding: var(--s3) var(--s4); border-radius: var(--radius); background: var(--waiting-tint); color: var(--waiting); font-weight: 600; }

@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { loadDirectory, openNewAppointment, openWalkIn } from '../components/appointment-forms.js';
 import { dayCalendar } from '../components/day-calendar.js';
 import { openInvoiceForm } from '../components/invoice-form.js';
+import { openReminder, reminderBadge } from '../components/reminder.js';
 import { h, icon, replace } from '../dom.js';
 import { addDays, clock, instantClock, longDate, minutes, STATUS } from '../format.js';
 import { go } from '../router.js';
@@ -76,6 +77,8 @@ export async function todayView(root) {
     action: 'Cancel appointment', onConfirm: () => move(a, 'cancelled'),
   });
 
+  const remind = (a) => openReminder({ appointment: a.id }).catch(report);
+
   function primaryAction(a) {
     const act = (label, status, primary = true) => h('button', { class: `btn ${primary ? 'btn-primary' : ''}`, type: 'button', data: { row: a.id }, onClick: (e) => move(a, status, e.currentTarget) }, label);
     if (a.status === 'scheduled') return act('Check in', 'checked_in', false);
@@ -101,6 +104,8 @@ export async function todayView(root) {
       if (a.doctor_id === me().id) items.push({ label: 'Complete visit', onSelect: () => move(a, 'completed') });
       items.push({ label: 'Send back to waiting room', onSelect: () => move(a, 'checked_in') });
     }
+    if (a.status === 'completed' && can('clinical:read')) items.push({ label: 'Print prescription', onSelect: () => window.open(`/print/prescription/${a.visit_id}`, '_blank', 'noopener') });
+    if (a.status === 'completed' && a.invoice_id && can('billing:read')) items.push({ label: 'Print receipt', onSelect: () => window.open(`/print/invoice/${a.invoice_id}`, '_blank', 'noopener') });
     if (a.status === 'completed') items.push({ label: 'Reopen consultation', onSelect: () => move(a, 'in_consultation') });
     return items;
   }
@@ -120,9 +125,12 @@ export async function todayView(root) {
       h('span', { class: 'ticket', data: { status: a.status } }, a.token ? h('span', null, h('span', { class: 'sr-only' }, 'Token '), a.token) : a.status === 'scheduled' ? clock(a.start_time).replace(/\s?[AP]M/i, '') : '–'),
       h('div', { class: 'queue-who' }, h('a', { class: 'name', href: `/patients/${a.patient_id}` }, a.patient_name),
         h('p', { class: 'small muted' }, `${a.service_name} with ${a.doctor_name}`, a.source === 'walk_in' ? ', walk-in' : a.source === 'online' ? ', booked online' : ''),
-        a.patient_allergies.length > 0 && h('p', { class: 'small allergy' }, icon('alert'), `Allergic to ${a.patient_allergies.join(', ')}`)),
+        a.patient_allergies.length > 0 && h('p', { class: 'small allergy' }, icon('alert'), `Allergic to ${a.patient_allergies.join(', ')}`),
+        a.reminded_at && h('p', { title: `At ${instantClock(a.reminded_at, clinic().timezone)}` }, reminderBadge())),
       h('div', { class: 'queue-time' }, timing(a)),
-      h('div', { class: 'queue-act' }, primaryAction(a), h('button', { class: 'btn btn-quiet btn-icon', type: 'button', 'aria-label': `More for ${a.patient_name}`, 'aria-haspopup': 'menu', onClick: (e) => openMenu(e.currentTarget, moreActions(a)) }, icon('more'))));
+      h('div', { class: 'queue-act' }, primaryAction(a),
+        h('button', { class: 'btn btn-quiet btn-icon', type: 'button', title: 'Send reminder', 'aria-label': `Send reminder to ${a.patient_name}`, onClick: () => remind(a) }, icon('message')),
+        h('button', { class: 'btn btn-quiet btn-icon', type: 'button', 'aria-label': `More for ${a.patient_name}`, 'aria-haspopup': 'menu', onClick: (e) => openMenu(e.currentTarget, moreActions(a)) }, icon('more'))));
   }
 
   function draw() {
@@ -151,6 +159,7 @@ export async function todayView(root) {
         if (calendarDate < day.today) { toast('That day has passed. Choose a later date to book.', { error: true }); return; }
         openNewAppointment({ doctorId, time, date: calendarDate, onDone: (a) => showDay(a.appt_date) }).catch(report);
       },
+      onRemind: remind,
       onOpen: (a) => go(`/patients/${a.patient_id}`),
     }));
     calendar.scrollTop = top;

@@ -1,10 +1,15 @@
-const USER = 'id, clinic_id, email, full_name, role, specialty, work_start, work_end, work_days, active, practises, activated_at, email_verified_at, link_sent_at, session_version, CASE WHEN totp_secret IS NULL THEN 0 ELSE 1 END AS two_factor';
+import { CLINIC } from '../clinic.js';
+
+const USER = 'id, clinic_id, email, full_name, role, specialty, credentials, work_start, work_end, work_days, active, practises, activated_at, email_verified_at, link_sent_at, session_version, CASE WHEN totp_secret IS NULL THEN 0 ELSE 1 END AS two_factor';
 
 export const staff = (t) => ({
-  clinic: () => t.get('SELECT * FROM clinics WHERE id = :clinicId'),
-  updateClinic: ({ name, phone, address, timezone, currency }) => t.run(
-    'UPDATE clinics SET name = :name, phone = :phone, address = :address, timezone = :timezone, currency = :currency WHERE id = :clinicId',
-    { name, phone, address, timezone, currency }),
+  clinic: () => t.get(`${CLINIC} WHERE c.id = :clinicId`),
+  branding: () => t.get('SELECT logo_url, reminder_template FROM clinic_settings WHERE clinic_id = :clinicId'),
+  updateClinic: ({ name, timezone, ...settings }) => t.tx(async () => {
+    await t.run('UPDATE clinics SET name = :name, timezone = :timezone WHERE id = :clinicId', { name, timezone });
+    await t.updateSettings(settings);
+  }),
+  updateSettings: (settings) => t.updateSettings(settings),
 
   updateEmail: (s) => t.run(
     `UPDATE clinics SET email = :email, email_confirmations = :email_confirmations, email_reminders = :email_reminders, reminder_hours = :reminder_hours

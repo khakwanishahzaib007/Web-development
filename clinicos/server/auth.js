@@ -17,6 +17,7 @@ const PERMISSIONS = {
   'clinical:write': [], // anyone who practises, see can()
   'billing:read': ['owner', 'receptionist'],
   'billing:write': ['owner', 'receptionist'],
+  'inventory:manage': ['owner', 'receptionist'],
   'analytics:read': ['owner'],
   'clinic:manage': ['owner'],
 };

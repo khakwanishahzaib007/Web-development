@@ -8,7 +8,7 @@ export function analyticsRoutes() {
   const router = Router();
   router.get('/', allow('analytics:read'), async (req, res) => {
     const today = clinicNow(req.clinic.timezone).date;
-    res.json({ today, ...(await dailyAnalytics(req.store, parse(date, req.query.date ?? today))) });
+    res.json({ today, ...(await dailyAnalytics(req.store, req.clinic, parse(date, req.query.date ?? today))) });
   });
   return router;
 }

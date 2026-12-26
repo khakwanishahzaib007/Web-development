@@ -11,7 +11,7 @@ const slotQuery = z.object({ doctor_id: id('doctor'), service_id: id('service'),
 const booking = slotQuery.extend({ time, full_name: fullName, phone, email, reason: text(300) });
 
 /** Unauthenticated. Returns only what a patient needs, and never says whether they are already on file. */
-export function publicBookingRoutes({ db, events, notify, bookingLimit }) {
+export function publicBookingRoutes({ db, config, events, notify, bookingLimit }) {
   const router = Router();
   router.param('slug', async (req, _res, next, slug) => {
     const clinic = await findClinicBySlug(db, slug);
@@ -31,7 +31,7 @@ export function publicBookingRoutes({ db, events, notify, bookingLimit }) {
   router.get('/:slug', async (req, res) => {
     const { name, phone: clinicPhone, address, currency, timezone } = req.clinic;
     res.json({
-      clinic: { name, phone: clinicPhone, address, currency }, sends_email: Boolean(req.clinic.email_confirmations) && await notify.canWriteToOthers(req.store, req.clinic),
+      clinic: { name, phone: clinicPhone, address, currency }, public_demo: Boolean(config.publicDemo), sends_email: Boolean(req.clinic.email_confirmations) && await notify.canWriteToOthers(req.store, req.clinic),
       today: clinicNow(timezone).date, window_days: WINDOW_DAYS,
       doctors: (await req.store.staff.doctors()).map(({ id: doctorId, full_name, specialty, work_days }) => ({ id: doctorId, full_name, specialty, work_days })),
       services: (await req.store.staff.services()).filter((s) => s.bookable)

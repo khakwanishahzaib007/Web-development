@@ -31,6 +31,10 @@ export const billing = (t) => ({
        WHERE y.clinic_id = :clinicId AND y.invoice_id = :id ORDER BY y.created_at`, { id });
     return { ...invoice, items, payments };
   },
+  async balanceOf(patientId) {
+    const row = await t.get('SELECT COALESCE(SUM(total_cents - paid_cents), 0) AS due FROM invoices WHERE clinic_id = :clinicId AND patient_id = :patientId', { patientId });
+    return Number(row.due);
+  },
   async any() {
     return Boolean(await t.get('SELECT id FROM invoices WHERE clinic_id = :clinicId LIMIT 1'));
   },
