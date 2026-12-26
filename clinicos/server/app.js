@@ -9,14 +9,16 @@ import { adminRoutes } from './routes/admin.js';
 import { analyticsRoutes } from './routes/analytics.js';
 import { authRoutes } from './routes/auth.js';
 import { billingRoutes } from './routes/billing.js';
+import { manageRoutes } from './routes/manage.js';
 import { patientRoutes } from './routes/patients.js';
 import { publicBookingRoutes } from './routes/public-booking.js';
 import { queueRoutes } from './routes/queue.js';
 import { visitRoutes } from './routes/visits.js';
+import { createNotifier } from './services/notify.js';
 
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 
-export function createApp({ db, config }) {
+export function createApp({ db, config, mailer }) {
   const app = express();
   app.set('trust proxy', config.trustProxy);
   app.disable('x-powered-by');
@@ -39,8 +41,11 @@ export function createApp({ db, config }) {
   });
   const events = createEvents();
   const auth = createAuth({ db, config });
+  const notify = createNotifier({ mailer });
   const context = {
-    db, auth, config, events,
+    db, auth, config, events, notify,
+    manageLimit: limit(60, 'Too many requests. Try again in 15 minutes, or call the clinic.'),
+    forgotLimit: limit(10, 'Too many requests from this connection. Try again in 15 minutes.'),
     loginLimit: limit(20, 'Too many failed attempts from this connection. Try again in 15 minutes.', { skipSuccessfulRequests: true }),
     signupLimit: limit(10, 'Too many sign-ups from this connection. Try again later.'),
     bookingLimit: limit(20, 'Too many bookings from this connection. Try again later or call the clinic.'),
@@ -56,6 +61,7 @@ export function createApp({ db, config }) {
   api.use(express.json({ limit: '200kb' }));
   api.use('/auth', authRoutes(context));
   api.use('/public', publicBookingRoutes(context));
+  api.use('/manage', manageRoutes(context));
   api.use(auth.requireUser, auth.requireTwoFactor);
   api.get('/events', allow('queue:read'), (req, res) => events.subscribe(req.clinic.id, req, res));
   api.use('/patients', patientRoutes());
@@ -77,10 +83,11 @@ export function createApp({ db, config }) {
 
   app.use(express.static(PUBLIC, { index: false }));
   app.get('/book/:slug', (_req, res) => res.sendFile('book.html', { root: PUBLIC }));
+  app.get('/appointment', (_req, res) => res.sendFile('appointment.html', { root: PUBLIC }));
   // Every other extensionless path is a screen of the staff app, routed in the browser.
   app.use((req, res) => {
     if (!['GET', 'HEAD'].includes(req.method) || /\.\w+$/.test(req.path)) return res.status(404).send('Not found');
     res.sendFile('index.html', { root: PUBLIC });
   });
-  return { app, events };
+  return { app, events, notify };
 }

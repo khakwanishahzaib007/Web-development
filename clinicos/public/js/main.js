@@ -6,10 +6,10 @@ import { setCurrency } from './format.js';
 import { clearLock, isLocked, lockScreen, markActive, watchIdle } from './lock.js';
 import { go, match, route, startRouter } from './router.js';
 import { can, clinic, live, me, state } from './state.js';
-import { empty, field, input, openForm, openMenu, report, toast } from './ui.js';
+import { busy, empty, field, input, openForm, openMenu, report, toast } from './ui.js';
 import { analyticsView } from './views/analytics.js';
 import { billingView, invoiceView } from './views/billing.js';
-import { joinView, loginView, requiredSetupView, signupView } from './views/login.js';
+import { forgotView, joinView, loginView, requiredSetupView, signupView, verifyView } from './views/login.js';
 import { patientView } from './views/patient.js';
 import { patientsView } from './views/patients.js';
 import { settingsView } from './views/settings.js';
@@ -105,6 +105,11 @@ async function signOut() {
 function drawShell() {
   app.dataset.sidebar = store.get('clinicos.sidebar') ?? (innerWidth < 1200 ? 'collapsed' : 'open');
   main = h('main', { id: 'main', tabindex: -1 });
+  const unconfirmed = state.session.mail_on && me().role === 'owner' && !me().email_verified;
+  const resend = h('button', { class: 'btn', type: 'button', onClick: () => busy(resend, async () => {
+    try { await api.post('/auth/verify-email/resend'); toast(`Sent to ${me().email}.`); } catch (error) { report(error); }
+  }) }, 'Send it again');
+  const banner = unconfirmed && h('div', { class: 'banner', role: 'status' }, h('p', null, h('strong', null, 'Confirm your email. '), `Open the link we sent to ${me().email}. Until then, your clinic cannot email patients or staff.`), resend);
   const role = { owner: 'Owner', doctor: me().specialty, receptionist: 'Reception' }[me().role];
   replace(app, h('a', { class: 'skip', href: '#main', onClick: (e) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
     h('aside', { class: 'sidebar' },
@@ -118,7 +123,7 @@ function drawShell() {
           { label: me().two_factor ? 'Turn off two-factor sign-in' : 'Set up two-factor sign-in', onSelect: () => openTwoFactor(me().two_factor, () => dispatchEvent(new Event('session-changed'))) },
           { label: 'Lock screen', onSelect: lockNow }, { label: 'Sign out', onSelect: signOut }]) },
         h('span', { class: 'avatar', 'aria-hidden': 'true' }, me().full_name.replace(/^Dr\. /, '').split(' ').map((p) => p[0]).slice(0, 2).join('')),
-        h('span', { class: 'label' }, h('strong', null, me().full_name), h('span', { class: 'small muted' }, role))))), main);
+        h('span', { class: 'label' }, h('strong', null, me().full_name), h('span', { class: 'small muted' }, role))))), h('div', { class: 'content' }, banner, main));
 }
 
 /* ---------- navigation ---------- */
@@ -162,7 +167,7 @@ function showLogin() {
   delete app.dataset.sidebar;
   document.querySelectorAll('dialog').forEach((d) => d.close());
   document.title = 'Sign in | ClinicOS';
-  const signedOut = { '/signup': signupView, '/join': joinView }[location.pathname] ?? loginView;
+  const signedOut = { '/signup': signupView, '/join': joinView, '/forgot': forgotView, '/verify': verifyView }[location.pathname] ?? loginView;
   signedOut(app, enter);
 }
 function enter(session) {
@@ -226,5 +231,5 @@ addEventListener('session-changed', async () => {
 });
 startRouter(render);
 // A join link is for whoever opens it, even on a computer where someone is signed in.
-if (location.pathname === '/join') showLogin();
+if (['/join', '/verify'].includes(location.pathname)) showLogin();
 else api.get('/auth/me').then(enter, (error) => { showLogin(); if (error.status !== 401) report(error); });

@@ -1,9 +1,10 @@
 import { digits, like } from '../sql.js';
 
-const parse = (row) => row && { ...row, allergies: JSON.parse(row.allergies), flags: JSON.parse(row.flags) };
+const parse = (row) => row && { ...row, allergies: JSON.parse(row.allergies), flags: JSON.parse(row.flags), reminders: Boolean(row.reminders) };
 const serialise = (data) => {
   const row = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
   if (row.phone !== undefined) row.phone_digits = digits(row.phone);
+  if (row.reminders !== undefined) row.reminders = Number(row.reminders);
   if (row.allergies) row.allergies = JSON.stringify(row.allergies);
   if (row.flags) row.flags = JSON.stringify(row.flags);
   return row;

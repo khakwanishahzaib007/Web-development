@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { appointments } from './repositories/appointments.js';
 import { audit } from './repositories/audit.js';
 import { billing } from './repositories/billing.js';
+import { messages } from './repositories/messages.js';
 import { patients } from './repositories/patients.js';
 import { staff } from './repositories/staff.js';
 import { visits } from './repositories/visits.js';
@@ -55,6 +56,7 @@ export function createStore(db, clinicId) {
     visits: visits(t),
     billing: billing(t),
     staff: staff(t),
+    messages: messages(t),
     audit: audit(t, db.cipher),
     sign: db.cipher.sign,
     verify: db.cipher.verify,

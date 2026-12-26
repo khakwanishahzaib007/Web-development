@@ -3,6 +3,7 @@ import { h, replace } from './dom.js';
 import { addDays, clock, longDate, money, setCurrency } from './format.js';
 import { busy, clearErrors, field, input, notice, showErrors, textarea } from './ui.js';
 
+let sentTo = null;
 const slug = decodeURIComponent(location.pathname.split('/')[2]);
 const root = document.getElementById('book');
 const base = `/public/${encodeURIComponent(slug)}`;
@@ -72,6 +73,7 @@ function drawDetails() {
       try {
         await api.post(`${base}/book`, { doctor_id: picked.doctor.id, service_id: picked.service.id, date: picked.date, time: picked.time,
           full_name: value('full_name'), phone: value('phone'), email: value('email'), reason: value('reason') });
+        sentTo = page.sends_email ? value('email').trim() : null;
         drawDone();
       } catch (error) {
         if (error.status === 409) { await drawTimes(); replace(times, h('p', { class: 'notice', role: 'alert' }, error.message), ...times.childNodes); times.scrollIntoView({ block: 'center' }); } else showErrors(form, error);
@@ -79,7 +81,7 @@ function drawDetails() {
     });
   } }, h('div', { class: 'span-2' }, notice()),
   field('Full name', input('full_name', { autocomplete: 'name' })), field('Phone', input('phone', { type: 'tel', autocomplete: 'tel' })),
-  field('Email', input('email', { type: 'email', autocomplete: 'email' }), { optional: true, span: true }),
+  field('Email', input('email', { type: 'email', autocomplete: 'email' }), { optional: true, span: true, hint: page.sends_email ? 'For a confirmation and a reminder.' : null }),
   field('Reason for your visit', textarea('reason', { maxlength: 300, rows: 2 }), { optional: true, span: true, hint: 'A few words help the doctor prepare.' }), h('div', { class: 'span-2' }, button));
   replace(details, step('Your details', form));
 }
@@ -93,6 +95,7 @@ function drawDone() {
   replace(root, h('section', { class: 'done' }, h('div', { class: 'stub' }, h('span', null, longDate(picked.date)), h('strong', { class: 'num' }, clock(picked.time))), heading,
     h('p', null, `${picked.service.name} with ${picked.doctor.full_name} at ${page.clinic.name}.`),
     h('p', { class: 'muted' }, `Check in at reception when you arrive${page.clinic.address ? `, at ${page.clinic.address}` : ''}. You will get your queue number there.`),
+    sentTo && h('p', { class: 'muted' }, `We are sending a confirmation to ${sentTo}. You can cancel from there.`),
     page.clinic.phone && h('p', { class: 'muted' }, 'Need to change it? Call ', h('a', { href: `tel:${page.clinic.phone.replace(/[^\d+]/g, '')}` }, page.clinic.phone), '.')));
   heading.focus();
   scrollTo(0, 0);

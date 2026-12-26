@@ -3,7 +3,7 @@ import { DEMO_PASSWORD, DEMO_SLUG, demoAccounts } from '../../db/seed.js';
 import { needsSetup, permissionsFor } from '../auth.js';
 import { HttpError } from '../lib/errors.js';
 import { loginEmail, newPassword, parse, personName, text, z } from '../lib/validate.js';
-import { changeOwnPassword, readLink, redeemLink, registerClinic } from '../services/accounts.js';
+import { changeOwnPassword, confirmEmail, readLink, redeemLink, registerClinic, requestReset, resendVerification } from '../services/accounts.js';
 import { checkCode, checkPassword, completeSignIn, confirmTwoFactor, startTwoFactor, stopTwoFactor } from '../services/signin.js';
 import { clinicBasics } from './admin.js';
 
@@ -24,18 +24,23 @@ const ownPassword = z.object({ password: z.string({ error: 'Enter your password.
 const code = z.string({ error: 'Enter the code.' }).trim().min(6, 'Enter the code.').max(30, 'That code is too long.');
 const STARTING_HOURS = { work_start: '09:00', work_end: '17:00', work_days: '1,2,3,4,5' };
 
-const session = (user, clinic) => ({
-  user: { id: user.id, full_name: user.full_name, email: user.email, role: user.role, specialty: user.specialty, two_factor: Boolean(user.two_factor) },
+const session = (user, clinic, mailOn) => ({
+  user: { id: user.id, full_name: user.full_name, email: user.email, role: user.role, specialty: user.specialty, two_factor: Boolean(user.two_factor), email_verified: Boolean(user.email_verified_at) },
   clinic: { name: clinic.name, slug: clinic.slug, timezone: clinic.timezone, currency: clinic.currency, address: clinic.address, phone: clinic.phone },
+  mail_on: mailOn,
   permissions: permissionsFor(user),
   setup_required: needsSetup(user, clinic), // two-factor must be set up before anything else opens
 });
 
-export function authRoutes({ db, auth, config, loginLimit, signupLimit }) {
+export function authRoutes({ db, auth, config, notify, loginLimit, signupLimit, forgotLimit }) {
   const router = Router();
+  const present = async (store, user) => {
+    const clinic = await store.staff.clinic();
+    return session(user, clinic, notify.canSend(clinic));
+  };
   const enter = async (res, store, user, status = 200) => {
     auth.startSession(res, user);
-    res.status(status).json(session(user, await store.staff.clinic()));
+    res.status(status).json(await present(store, user));
   };
 
   /** After a correct password: a session, or a ticket for the code step. */
@@ -72,7 +77,7 @@ export function authRoutes({ db, auth, config, loginLimit, signupLimit }) {
   router.post('/signup', signupLimit, async (req, res) => {
     if (!config.signupsOpen) throw new HttpError(403, 'New clinics cannot register here at the moment.');
     const { practises, specialty, ...input } = parse(signup, req.body);
-    const { store, user } = await registerClinic(db, { ...input, ...(practises ? { practises: 1, specialty, ...STARTING_HOURS } : {}) }, req.ip);
+    const { store, user } = await registerClinic(db, notify, { ...input, ...(practises ? { practises: 1, specialty, ...STARTING_HOURS } : {}) }, req.ip);
     await enter(res, store, user, 201);
   });
   // The token travels in the body, so it stays out of access logs.
@@ -85,6 +90,20 @@ export function authRoutes({ db, auth, config, loginLimit, signupLimit }) {
     const { store, user } = await redeemLink(db, input.token, input.password, req.ip);
     await proceed(req, res, store, user); // a reset link alone does not get past two-factor
   });
+  router.post('/forgot', forgotLimit, async (req, res) => {
+    const { email } = parse(z.object({ email: loginEmail }), req.body);
+    // Answered first, so neither the words nor the timing say whether the address is known.
+    res.status(202).json({ ok: true });
+    requestReset(db, notify, email, req.ip).catch((error) => console.error('[mail] password reset request failed:', error));
+  });
+  router.post('/verify-email', loginLimit, async (req, res) => {
+    await confirmEmail(db, parse(z.object({ token: z.string().max(400) }), req.body).token, req.ip);
+    res.json({ ok: true });
+  });
+  router.post('/verify-email/resend', auth.requireUser, async (req, res) => {
+    await resendVerification(req.store, notify, req.clinic, req.user);
+    res.json({ ok: true });
+  });
   router.post('/password', loginLimit, auth.requireUser, async (req, res) => {
     const user = await changeOwnPassword(req.store, req.user, parse(passwordChange, req.body), req.ip);
     await enter(res, req.store, user);
@@ -92,7 +111,7 @@ export function authRoutes({ db, auth, config, loginLimit, signupLimit }) {
   // What the sign-in page may offer: registration, and the demo accounts where they exist.
   router.get('/options', (_req, res) => {
     res.json({
-      signups_open: config.signupsOpen,
+      signups_open: config.signupsOpen, mail_on: notify.mode !== 'off',
       demo: config.seedDemo ? { accounts: demoAccounts(), password: DEMO_PASSWORD, booking_path: `/book/${DEMO_SLUG}` } : null,
     });
   });
@@ -102,6 +121,6 @@ export function authRoutes({ db, auth, config, loginLimit, signupLimit }) {
     auth.endSession(res);
     res.status(204).end();
   });
-  router.get('/me', auth.requireUser, (req, res) => res.json(session(req.user, req.clinic)));
+  router.get('/me', auth.requireUser, async (req, res) => res.json(await present(req.store, req.user)));
   return router;
 }

@@ -10,6 +10,7 @@ export const patientInput = z.object({
   sex: z.preprocess((v) => v || null, z.enum(['female', 'male', 'other']).nullable()).optional(),
   blood_group: z.preprocess((v) => v || null, z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).nullable()).optional(),
   address: text(300).optional(), allergies: tags, flags: tags,
+  reminders: z.boolean().optional(),
 }).refine((p) => !p.dob || p.dob <= new Date(Date.now() + 864e5).toISOString().slice(0, 10), { message: 'Date of birth is in the future.', path: ['dob'] });
 
 const searchQuery = z.object({

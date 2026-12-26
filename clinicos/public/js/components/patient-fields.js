@@ -38,11 +38,12 @@ export function patientFields(patient = {}) {
     field('Blood group', select('blood_group', [['', 'Not recorded'], ...['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((g) => [g, g.replace('-', '−')])], { value: patient.blood_group ?? '' })),
     field('Address', input('address', { value: patient.address }), { optional: true }),
     tagField('Allergies', allergies, 'Press Enter after each one.'),
-    tagField('Flags', flags, 'Conditions or needs staff should see first, such as “On warfarin”.'));
+    tagField('Flags', flags, 'Conditions or needs staff should see first, such as “On warfarin”.'),
+    h('label', { class: 'check span-2' }, h('input', { type: 'checkbox', name: 'reminders', checked: patient.reminders ?? true }), h('span', null, 'Email appointment reminders')));
   const value = (name) => el.querySelector(`[name="${name}"]`).value;
   return { el, values: () => ({
     ...Object.fromEntries(['full_name', 'phone', 'email', 'dob', 'sex', 'blood_group', 'address'].map((n) => [n, value(n)])),
-    allergies: allergies.values(), flags: flags.values(),
+    allergies: allergies.values(), flags: flags.values(), reminders: el.querySelector('[name=reminders]').checked,
   }) };
 }
 

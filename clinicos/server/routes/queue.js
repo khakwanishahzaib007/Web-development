@@ -21,7 +21,7 @@ async function resolvePatient({ store, recorded }, input) {
   return input.patient_id;
 }
 
-export function queueRoutes({ events }) {
+export function queueRoutes({ events, notify }) {
   const router = Router();
   const reply = async (req, res, appointmentId, status = 200) => {
     events.publish(req.clinic.id, 'queue');
@@ -43,10 +43,15 @@ export function queueRoutes({ events }) {
   router.post('/appointments', allow('queue:write'), async (req, res) => {
     const input = parse(booking, req.body);
     let patientId;
-    const created = await req.recorded('appointment.book', async () => bookAppointment(req.store, req.clinic, {
-      patientId: (patientId = await resolvePatient(req, input)), doctorId: input.doctor_id, serviceId: input.service_id,
-      date: input.date, time: input.time, reason: input.reason, source: 'staff',
-    }), () => ({ patient_id: patientId, detail: `${input.date} ${input.time}` }));
+    const created = await req.recorded('appointment.book', async () => {
+      patientId = await resolvePatient(req, input);
+      const id = await bookAppointment(req.store, req.clinic, {
+        patientId, doctorId: input.doctor_id, serviceId: input.service_id,
+        date: input.date, time: input.time, reason: input.reason, source: 'staff',
+      });
+      await notify.booked(req.store, req.clinic, id);
+      return id;
+    }, () => ({ patient_id: patientId, detail: `${input.date} ${input.time}` }));
     await reply(req, res, created, 201);
   });
   router.post('/appointments/walk-in', allow('queue:write'), async (req, res) => {
@@ -59,7 +64,11 @@ export function queueRoutes({ events }) {
   });
   router.post('/appointments/:id/status', allow('queue:write'), async (req, res) => {
     const { status } = parse(z.object({ status: z.enum(Object.keys(TRANSITIONS), 'Choose a valid status.') }), req.body);
-    await req.recorded('appointment.status', () => changeStatus(req.store, req.clinic, req.params.id, status),
+    await req.recorded('appointment.status', async () => {
+      const moved = await changeStatus(req.store, req.clinic, req.params.id, status);
+      if (status === 'cancelled' && moved?.from === 'scheduled') await notify.cancelled(req.store, req.clinic, req.params.id);
+      return moved;
+    },
       (moved) => moved && { patient_id: moved.patientId, detail: `${moved.from} > ${status}` });
     await reply(req, res, req.params.id);
   });

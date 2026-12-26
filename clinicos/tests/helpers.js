@@ -5,13 +5,17 @@ import { migrate } from '../db/migrate.js';
 import { DEMO_PASSWORD, seedDemo } from '../db/seed.js';
 import { createStore } from '../db/tenant.js';
 import { createApp } from '../server/app.js';
+import { createDelivery } from '../server/services/delivery.js';
 import { hashPassword } from '../server/lib/passwords.js';
 
-export async function startApp({ rateLimits = false, signupsOpen = true, file = ':memory:' } = {}) {
+export async function startApp({ rateLimits = false, signupsOpen = true, file = ':memory:', mailMode = 'memory' } = {}) {
   const db = openSqlite(file, { cipher: createCipher([Buffer.alloc(32, 7)]) });
   await migrate(db);
   await seedDemo(db, { timezone: 'America/New_York' });
-  const { app, events } = createApp({ db, config: { jwtSecret: 'x'.repeat(40), cookieSecure: false, trustProxy: 0, rateLimits, signupsOpen, seedDemo: true } });
+  const sent = [];
+  const mailer = { mode: mailMode, appUrl: 'https://clinic.test', send: async (m) => { if (mailer.fail) throw mailer.fail; sent.push(m); } };
+  const { app, events, notify } = createApp({ db, mailer, config: { jwtSecret: 'x'.repeat(40), cookieSecure: false, trustProxy: 0, rateLimits, signupsOpen, seedDemo: true } });
+  const delivery = createDelivery({ db, mailer, notify, log: { error() {} } });
   const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
   const origin = `http://localhost:${server.address().port}`;
 
@@ -36,7 +40,9 @@ export async function startApp({ rateLimits = false, signupsOpen = true, file = 
     return Object.assign(c, { session: res.body });
   };
   return {
-    db, origin, client, login,
+    db, origin, mailer, sent, notify,
+    /** Runs the mail worker once and returns what it sent. */
+    async deliver() { const from = sent.length; await delivery.run(); return sent.slice(from); }, client, login,
     owner: () => login('owner@demo.clinic'),
     doctor: () => login('okafor@demo.clinic'),
     dentist: () => login('fischer@demo.clinic'),

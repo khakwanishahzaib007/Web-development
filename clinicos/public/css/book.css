@@ -19,3 +19,8 @@ h1 { font-size: 2rem; }
 .stub { --notch: 12px; display: grid; gap: var(--s1); min-width: 280px; padding: var(--s5) var(--s6); border-radius: 8px; background: var(--brand); color: var(--on-brand);
   mask: radial-gradient(circle var(--notch) at 0 50%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle var(--notch) at 100% 50%, #0000 98%, #000) right / 51% 100% no-repeat; }
 .stub strong { font-size: 2.75rem; line-height: 1.1; font-weight: 800; }
+.stub-off { background: var(--done-tint); color: var(--ink-2); }
+.stub-off strong { text-decoration: line-through; text-decoration-thickness: 3px; }
+.stack-actions { display: grid; gap: var(--s3); justify-items: center; }
+.btn-link { min-height: 0; padding: 0; border: 0; background: none; color: var(--brand); font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
+.btn-link:hover { background: none; color: var(--brand-hover); }

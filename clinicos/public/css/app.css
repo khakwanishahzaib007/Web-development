@@ -300,3 +300,9 @@ dialog.lock[open] { display: grid; }
 .audit-filters { display: flex; flex-wrap: wrap; gap: var(--s3); }
 .audit-filters .field { min-width: 180px; }
 .record-log { margin-top: var(--s4); }
+
+/* Email */
+.content { min-width: 0; }
+.banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding: var(--s2) var(--s5); background: var(--waiting-tint); color: var(--waiting); }
+.banner .btn { color: var(--ink); }
+.info { padding: var(--s3) var(--s4); border-radius: var(--radius); background: var(--expected-tint); color: var(--expected); font-weight: 600; }

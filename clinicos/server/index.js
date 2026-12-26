@@ -6,6 +6,8 @@ import { sealExisting } from '../db/sealed.js';
 import { seedDemo } from '../db/seed.js';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
+import { createMailer } from './lib/mailer.js';
+import { createDelivery } from './services/delivery.js';
 
 const config = loadConfig();
 const db = openSqlite(config.databaseFile, { cipher: createCipher(config.dataKeys) });
@@ -28,7 +30,12 @@ if (problems.length) {
 console.log('[startup] integrity check: ok');
 
 const stopBackups = scheduleBackups(db, config.backups);
-const { app, events } = createApp({ db, config });
+const mailer = createMailer(config.mail);
+const { app, events, notify } = createApp({ db, config, mailer });
+const delivery = createDelivery({ db, mailer, notify });
+delivery.start();
+console.log(`[startup] email: ${{ smtp: `sending as ${config.mail.from}`, file: `saved to ${config.mail.outboxDir}, not sent`, off: 'off, SMTP_URL is not set' }[mailer.mode]}`);
+mailer.check().catch((error) => console.error(`[mail] the mail server did not accept us (${error.code ?? error.message}). Messages will wait and be retried.`));
 const server = app.listen(config.port, (error) => {
   if (error) {
     console.error(error.code === 'EADDRINUSE' ? `Port ${config.port} is in use. Set PORT to another one.` : error);
@@ -40,7 +47,7 @@ const server = app.listen(config.port, (error) => {
 
 const stop = () => {
   events.close();
-  server.close(async () => { await stopBackups(); await db.close(); process.exit(0); });
+  server.close(async () => { await delivery.stop(); mailer.close(); await stopBackups(); await db.close(); process.exit(0); });
 };
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);

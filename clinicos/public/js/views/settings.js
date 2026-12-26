@@ -5,6 +5,7 @@ import { clock, fromCents, money, toCents } from '../format.js';
 import { currencies, timezones } from '../locale.js';
 import { me } from '../state.js';
 import { busy, clearErrors, confirm, empty, field, input, notice, openForm, openMenu, pill, report, select, showErrors, toast } from '../ui.js';
+import { emailTab } from './email-settings.js';
 import { securityTab } from './security.js';
 
 const ROLES = [['doctor', 'Doctor'], ['receptionist', 'Reception'], ['owner', 'Owner']];
@@ -15,7 +16,7 @@ const ROLE_HINT = {
   owner: 'Full access, including billing, performance and these settings.',
 };
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
-const TABS = [['staff', 'Staff'], ['services', 'Services'], ['clinic', 'Clinic'], ['security', 'Security']];
+const TABS = [['staff', 'Staff'], ['services', 'Services'], ['clinic', 'Clinic'], ['email', 'Email'], ['security', 'Security']];
 const check = (name, label, checked, props = {}) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name, checked, ...props }), h('span', null, label));
 const days = (list) => DAYS.filter(([n]) => list.split(',').includes(String(n))).map(([, d]) => d).join(', ');
 
@@ -25,18 +26,18 @@ export async function settingsView(root, { tab = 'staff' }) {
   const actions = h('div', { class: 'actions' });
   replace(root, h('header', { class: 'page-head' }, h('h1', null, 'Settings'), actions),
     h('nav', { class: 'tabs', 'aria-label': 'Settings' }, TABS.map(([key, label]) => h('a', { href: `/settings/${key}`, 'aria-current': key === tab ? 'page' : null }, label))), body);
-  await { staff: staffTab, services: servicesTab, clinic: clinicTab, security: securityTab }[tab](body, actions);
+  await { staff: staffTab, services: servicesTab, clinic: clinicTab, email: emailTab, security: securityTab }[tab](body, actions);
   return { title: 'Settings' };
 }
 
 /* ---------- staff ---------- */
 /** Shown once: the server keeps only a hash of it. */
-function showLink(person, { token, days: valid }) {
+function showLink(person, { token, days: valid }, emailed) {
   const link = `${location.origin}/join#${token}`;
   const box = input('link', { value: link, readonly: true, 'aria-label': 'Link', onFocus: (e) => e.target.select() });
   openForm({
     title: person.activated_at ? 'Password reset link' : 'Invitation link', submit: 'Copy link',
-    body: h('div', { class: 'stack' }, h('p', null, `Send this to ${person.full_name} yourself. It works once, within ${valid} days, and is not shown again.`), box),
+    body: h('div', { class: 'stack' }, h('p', null, emailed ? `We are emailing this to ${person.email}. You can also pass it on yourself. It works once, within ${valid} days, and is not shown again.` : `Send this to ${person.full_name} yourself. It works once, within ${valid} days, and is not shown again.`), box),
     async onSubmit() {
       try { await navigator.clipboard.writeText(link); } catch { box.focus(); throw new ApiError('Copying is blocked here. Select the link and copy it.'); }
       toast('Link copied.');
@@ -80,7 +81,7 @@ function staffForm(person, onSaved) {
 }
 
 async function staffTab(body, actions) {
-  const add = () => staffForm(null, ({ user, link }) => { load().catch(report); showLink(user, link); });
+  const add = () => staffForm(null, ({ user, link, emailed }) => { load().catch(report); showLink(user, link, emailed); });
   replace(actions, h('button', { class: 'btn btn-primary', type: 'button', onClick: add }, icon('plus'), 'Add staff'));
 
   const edit = (p) => staffForm(p, () => {
@@ -98,7 +99,7 @@ async function staffTab(body, actions) {
     toast(`Two-factor is cleared for ${p.full_name}.`);
     await load();
   };
-  const link = (p) => api.post(`/admin/staff/${p.id}/link`).then((l) => showLink(p, l)).catch(report);
+  const link = (p) => api.post(`/admin/staff/${p.id}/link`).then((l) => showLink(p, l, l.emailed)).catch(report);
   const menu = (p) => [
     { label: 'Edit', onSelect: () => edit(p) },
     ...(p.active && p.id !== me().id ? [

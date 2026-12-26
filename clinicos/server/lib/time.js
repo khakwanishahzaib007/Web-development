@@ -8,6 +8,15 @@ export function clinicNow(timezone, at = new Date()) {
   );
   return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
 }
+/** The moment a clinic-local date and time happens. Clock changes are accounted for. */
+export function instantAt(date, time, timezone) {
+  const wanted = Date.parse(`${date}T${time}:00Z`);
+  const shownAs = (ms) => { const local = clinicNow(timezone, new Date(ms)); return Date.parse(`${local.date}T${local.time}:00Z`); };
+  // Assume UTC, see how far off the clinic's clock is, and correct. Twice, as the offset can change in between.
+  let guess = wanted - (shownAs(wanted) - wanted);
+  guess -= shownAs(guess) - wanted;
+  return new Date(guess);
+}
 export const addDays = (date, days) => {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);

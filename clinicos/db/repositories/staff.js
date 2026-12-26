@@ -1,4 +1,4 @@
-const USER = 'id, clinic_id, email, full_name, role, specialty, work_start, work_end, work_days, active, practises, activated_at, session_version, CASE WHEN totp_secret IS NULL THEN 0 ELSE 1 END AS two_factor';
+const USER = 'id, clinic_id, email, full_name, role, specialty, work_start, work_end, work_days, active, practises, activated_at, email_verified_at, link_sent_at, session_version, CASE WHEN totp_secret IS NULL THEN 0 ELSE 1 END AS two_factor';
 
 export const staff = (t) => ({
   clinic: () => t.get('SELECT * FROM clinics WHERE id = :clinicId'),
@@ -6,6 +6,11 @@ export const staff = (t) => ({
     'UPDATE clinics SET name = :name, phone = :phone, address = :address, timezone = :timezone, currency = :currency WHERE id = :clinicId',
     { name, phone, address, timezone, currency }),
 
+  updateEmail: (s) => t.run(
+    `UPDATE clinics SET email = :email, email_confirmations = :email_confirmations, email_reminders = :email_reminders, reminder_hours = :reminder_hours
+     WHERE id = :clinicId`, s),
+  verifiedOwner: () => t.get(
+    `SELECT id FROM users WHERE clinic_id = :clinicId AND role = 'owner' AND active = 1 AND email_verified_at IS NOT NULL LIMIT 1`),
   requireTwoFactor: (on) => t.run('UPDATE clinics SET require_two_factor = :on WHERE id = :clinicId', { on }),
 
   find: (id) => t.get(`SELECT ${USER} FROM users WHERE clinic_id = :clinicId AND id = :id AND active = 1`, { id }),

@@ -46,7 +46,7 @@ export async function freeSlots(store, clinic, { doctorId, serviceId, date }) {
   return slots;
 }
 
-export function bookAppointment(store, clinic, { patientId, doctorId, serviceId, date, time, reason, source }) {
+export function bookAppointment(store, clinic, { patientId, doctorId, serviceId, date, time, reason, source, contactEmail = null }) {
   return store.tx(async () => {
     // Checked inside the write transaction, so two people cannot take one slot.
     const slots = await freeSlots(store, clinic, { doctorId, serviceId, date });
@@ -54,7 +54,7 @@ export function bookAppointment(store, clinic, { patientId, doctorId, serviceId,
     const { service } = await doctorAndService(store, doctorId, serviceId);
     return store.appointments.create({
       patient_id: patientId, doctor_id: doctorId, service_id: serviceId, appt_date: date, start_time: time,
-      duration_min: service.duration_min, status: 'scheduled', source, reason,
+      duration_min: service.duration_min, status: 'scheduled', source, reason, contact_email: contactEmail,
     });
   });
 }

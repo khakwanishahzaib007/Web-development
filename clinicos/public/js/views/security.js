@@ -10,20 +10,20 @@ const ACTIONS = {
   'appointment.book': 'Booked appointment', 'appointment.walk_in': 'Checked in walk-in', 'appointment.status': 'Moved in queue',
   'invoice.view': 'Opened invoice', 'invoice.create': 'Created invoice', 'invoice.update': 'Edited invoice', 'invoice.payment': 'Recorded payment', 'invoice.reverse': 'Reversed payments',
   'account.sign_in': 'Signed in', 'account.sign_out': 'Signed out', 'account.sign_in_failed': 'Failed sign-in', 'account.paused': 'Account paused after failed sign-ins',
-  'account.password_changed': 'Changed password', 'account.password_reset': 'Reset password by link', 'account.joined': 'Accepted invitation',
+  'account.password_changed': 'Changed password', 'account.password_reset': 'Reset password by link', 'account.reset_requested': 'Asked for a password reset', 'account.email_confirmed': 'Confirmed email', 'account.joined': 'Accepted invitation',
   'account.two_factor_on': 'Turned on two-factor', 'account.two_factor_off': 'Turned off two-factor', 'account.recovery_code_used': 'Used a recovery code',
   'staff.invite': 'Invited staff', 'staff.update': 'Edited staff', 'staff.link': 'Created sign-in link', 'staff.deactivate': 'Deactivated staff', 'staff.reactivate': 'Reactivated staff', 'staff.two_factor_cleared': 'Cleared two-factor',
   'service.create': 'Added service', 'service.update': 'Edited service', 'service.retire': 'Retired service', 'service.restore': 'Brought back service',
-  'clinic.registered': 'Registered clinic', 'clinic.update': 'Edited clinic details', 'clinic.two_factor_policy': 'Changed two-factor rule',
+  'clinic.registered': 'Registered clinic', 'clinic.update': 'Edited clinic details', 'clinic.email': 'Edited email settings', 'clinic.two_factor_policy': 'Changed two-factor rule',
 };
 const GROUPS = [['', 'Everything'], ['patient', 'Patient records'], ['visit', 'Visit notes'], ['appointment', 'Appointments'], ['invoice', 'Billing'], ['account', 'Sign-ins and passwords'], ['staff', 'Staff'], ['service', 'Services'], ['clinic', 'Clinic settings']];
 const WORDS = { scheduled: 'Scheduled', checked_in: 'Checked in', in_consultation: 'In consultation', completed: 'Completed', no_show: 'No-show', cancelled: 'Cancelled',
   full_name: 'name', dob: 'date of birth', blood_group: 'blood group', follow_up_on: 'follow-up date', prescriptions: 'prescription', work_start: 'start time', work_end: 'finish time', work_days: 'working days',
-  practises: 'sees patients', price_cents: 'price', duration_min: 'length', doctor_id: 'offered by', bookable: 'online booking', timezone: 'time zone' };
+  practises: 'sees patients', price_cents: 'price', duration_min: 'length', doctor_id: 'offered by', bookable: 'online booking', reminders: 'email reminders', email_confirmations: 'confirmations', email_reminders: 'reminders', reminder_hours: 'reminder time', timezone: 'time zone' };
 const describe = (entry) => {
   if (!entry.detail) return '';
   if (entry.action === 'appointment.status') return entry.detail.split(' > ').map((s) => WORDS[s] ?? s).join(' to ');
-  if (entry.action.endsWith('.update') && !entry.action.startsWith('invoice')) return `Changed ${entry.detail.split(', ').map((f) => WORDS[f] ?? f).join(', ')}`;
+  if (entry.action === 'clinic.email' || (entry.action.endsWith('.update') && !entry.action.startsWith('invoice'))) return `Changed ${entry.detail.split(', ').map((f) => WORDS[f] ?? f).join(', ')}`;
   return entry.detail;
 };
 

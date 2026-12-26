@@ -10,10 +10,12 @@ const frame = (root, title, ...content) => replace(root, h('main', { class: 'log
 
 export async function loginView(root, onSignedIn) {
   const form = signInForm({ onSession: onSignedIn });
-  const extra = h('div', { class: 'stack' }, h('p', { class: 'small muted' }, 'Forgotten your password? Ask your clinic’s owner for a reset link.'));
+  const forgot = h('p', { class: 'small muted' }, 'Forgotten your password? Ask your clinic’s owner for a reset link.');
+  const extra = h('div', { class: 'stack' }, forgot);
   frame(root, 'Sign in to your clinic', form.el, extra);
   form.focus();
-  const { signups_open, demo } = await api.get('/auth/options').catch(() => ({}));
+  const { signups_open, mail_on, demo } = await api.get('/auth/options').catch(() => ({}));
+  if (mail_on) replace(forgot, h('a', { href: '/forgot' }, 'Forgotten your password?'));
   if (signups_open) extra.append(h('p', null, 'New here? ', h('a', { href: '/signup' }, 'Register your clinic')));
   if (demo) {
     extra.append(h('section', { class: 'demo' }, h('h2', null, 'Try the demo clinic'), h('ul', null, demo.accounts.map((a) => h('li', null, h('button', { type: 'button', class: 'demo-account', onClick: () => {
@@ -55,6 +57,26 @@ export function signupView(root, onSignedIn) {
   frame(root, 'Register your clinic', form, h('p', null, 'Already registered? ', h('a', { href: '/today' }, 'Sign in')));
   document.title = 'Register your clinic | ClinicOS';
   name.focus();
+}
+
+export function forgotView(root) {
+  const slot = h('div');
+  const form = sessionForm('Send reset link', (f) => api.post('/auth/forgot', { email: f.email.value }), () => replace(slot, h('p', { role: 'status' }, 'If that address has an account, a link is on its way. It works for one hour. Check your spam folder too.')),
+    field('Email', input('email', { type: 'email', autocomplete: 'username' })));
+  slot.append(form);
+  frame(root, 'Reset your password', h('p', null, 'We will email you a link to choose a new one.'), slot, h('p', null, h('a', { href: '/today' }, 'Back to sign in')));
+  document.title = 'Reset your password | ClinicOS';
+  form.elements.email.focus();
+}
+
+/** Opened from the message sent at sign-up. */
+export async function verifyView(root) {
+  let title = 'Your email is confirmed';
+  let text = 'Your clinic can now send invitations, booking confirmations and reminders.';
+  try { await api.post('/auth/verify-email', { token: location.hash.slice(1) }); } catch (error) { title = 'This link does not work'; text = error.message; }
+  // A full load, so a session that is already open picks up the change.
+  frame(root, title, h('p', null, text), h('p', null, h('a', { class: 'btn btn-primary', href: '/today', target: '_self' }, 'Continue')));
+  document.title = `${title} | ClinicOS`;
 }
 
 /** Opened from an invitation or a password reset link. */

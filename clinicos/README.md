@@ -4,6 +4,7 @@ Multi-tenant practice management for small clinics, dentists and specialists.
 Stage 1: core architecture, sign-in and roles, patient records, live queue and calendar, billing, public booking, owner analytics.
 Stage 2: clinic registration, staff invitations and administration, services and clinic settings.
 Stage 3: audit log, two-factor sign-in, screen lock, encryption at rest, backups.
+Stage 4: email, with confirmations, reminders, invitations and password resets.
 
 ## Run it
 
@@ -51,7 +52,7 @@ tests/     workflow, tenant isolation, roles, booking races, money
 | Performance dashboard | yes | no | no |
 | Staff, services, clinic settings, audit log | yes | no | no |
 
-**Accounts.** Clinics register at `/signup`; turn that off with `SIGNUPS_OPEN=false`. One email belongs to one clinic. There is no email service, so inviting someone or resetting a password gives the owner a one-time link to send themselves. Links last 7 days, only their hash is stored, and a new one replaces the last. A new password, a reset or deactivation ends that person's existing sessions. People and services are deactivated or retired, never deleted, so history stays intact. Someone with open appointments cannot be deactivated, and a clinic always keeps one owner who can sign in.
+**Accounts.** Clinics register at `/signup`; turn that off with `SIGNUPS_OPEN=false`. One email belongs to one clinic. Inviting someone or resetting a password creates a one-time link, which is emailed when email is set up and can always be copied. Links last 7 days (one hour when someone asks for their own reset), only their hash is stored, and a new one replaces the last. A new password, a reset or deactivation ends that person's existing sessions. People and services are deactivated or retired, never deleted, so history stays intact. Someone with open appointments cannot be deactivated, and a clinic always keeps one owner who can sign in.
 
 If an owner is locked out and no other owner can help, whoever runs the server can create a link:
 
@@ -70,6 +71,24 @@ Add `--clear-two-factor` if they also lost their phone and recovery codes.
 - No-show rate: no-shows ÷ (no-shows + bookings that arrived). Walk-ins are excluded.
 - Average wait: check-in to consultation start.
 - Utilisation: time in consultation ÷ the doctor's working hours. Overlaps count once.
+
+## Email
+
+Set `SMTP_URL`, `MAIL_FROM` and `APP_URL` (see `.env.example`). Any provider with SMTP works. Without them, development saves each message to `data/outbox/` as an `.eml` file, and production sends nothing: invitations fall back to copied links.
+
+| Message | When |
+|---|---|
+| Booking confirmation | A booking is made online or at the desk, and there is an address |
+| Reminder | 2 hours to 3 days before, as the clinic chooses. Skipped if the booking was made later than that, or the patient opted out |
+| Cancellation | The clinic cancels a booking the patient had been emailed about |
+| Invitation, password reset | An owner creates one, or someone uses "Forgotten your password?" |
+
+Confirmations and reminders link to a page where the patient can cancel, which frees the time, or stop reminders. The link is the only credential, so whoever has the email can do this.
+
+- **Privacy.** Patient messages give the clinic, doctor, date and time. They leave out the service, the reason and the patient's name.
+- **Abuse.** A clinic can email nobody but its owner until that owner confirms their address. The demo clinic never sends through a real mail server.
+- **Delivery.** Messages are queued in the same transaction as the change behind them, and retried for about 14 hours. Settings, Email lists the last 100 and their state. A crash at the wrong moment can send one twice, but does not lose it.
+- **"Sent" means the mail server took it.** Later bounces are not tracked. Set up SPF, DKIM and DMARC for the sending domain, or messages will land in spam.
 
 ## Security
 
@@ -105,13 +124,15 @@ Restoring needs the app stopped, checks the file first, and keeps the database i
 2. Migrations and queries avoid SQLite-only syntax, but have not yet been run on PostgreSQL.
 3. SQLite serialises writers, which is what makes slot, token and number allocation race-free. On PostgreSQL run `tx` as SERIALIZABLE with retries, or lock the clinic row first.
 4. Backups use SQLite's own copy function. Replace `copyTo` and restore with `pg_dump` and `pg_restore`.
-5. With more than one app server, back `server/lib/events.js` with LISTEN/NOTIFY and give the rate limiter a shared store.
+5. The mail queue assumes one app process. With several, claim messages using `FOR UPDATE SKIP LOCKED`.
+6. With more than one app server, back `server/lib/events.js` with LISTEN/NOTIFY and give the rate limiter a shared store.
 
 ## Before real patients
 
 1. Set `NODE_ENV=production`, `JWT_SECRET` and `DATA_KEY`. The app refuses to start without the last two. Production does not create the demo clinic.
 2. Serve over HTTPS, and set `TRUST_PROXY` behind a proxy, or every audit entry shows the proxy's address.
-3. Use an encrypted disk, send backups to another machine, and practise a restore.
-4. Have someone independent review the security, and check the health-privacy law where you operate (HIPAA, GDPR or local equivalents). This software alone does not make a clinic compliant.
+3. Set up email, then send yourself a test from Settings, Email. Your mail provider handles patient addresses and appointment times, so you may need a data-processing agreement with it (in the US, a BAA).
+4. Use an encrypted disk, send backups to another machine, and practise a restore.
+5. Have someone independent review the security, and check the health-privacy law where you operate (HIPAA, GDPR or local equivalents). This software alone does not make a clinic compliant.
 
-Not built yet: email verification at sign-up, moving a doctor's appointments to a colleague, holidays and time off, data export or erasure for a patient, retention rules, booking confirmations by SMS or email, tax on invoices, subscription billing for clinics. Prescriptions are **not** checked against allergies; allergies are only displayed beside the builder.
+Not built yet: moving a doctor's appointments to a colleague, holidays and time off, data export or erasure for a patient, retention rules, SMS, moving an appointment from the email link (patients cancel and rebook), tax on invoices, subscription billing for clinics. Prescriptions are **not** checked against allergies; allergies are only displayed beside the builder.

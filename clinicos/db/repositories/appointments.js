@@ -1,5 +1,5 @@
 const SELECT = `
-  SELECT a.*, p.full_name AS patient_name, p.mrn AS patient_mrn, p.phone AS patient_phone,
+  SELECT a.*, p.full_name AS patient_name, p.mrn AS patient_mrn, p.phone AS patient_phone, p.email AS patient_email,
          p.allergies AS patient_allergies, p.flags AS patient_flags,
          u.full_name AS doctor_name, s.name AS service_name, s.price_cents AS service_price_cents,
          v.id AS visit_id, i.id AS invoice_id, i.status AS invoice_status
@@ -37,6 +37,13 @@ export const appointments = (t) => ({
     `SELECT start_time, duration_min FROM appointments
      WHERE clinic_id = :clinicId AND doctor_id = :doctorId AND appt_date = :date
        AND source <> 'walk_in' AND status NOT IN ('cancelled', 'no_show')`, { doctorId, date }),
+  /** Booked patients who accept reminders and have not been sent one. */
+  toRemind: (from, to) => t.all(
+    `SELECT a.id, a.appt_date, a.start_time, a.created_at FROM appointments a
+     JOIN patients p ON p.clinic_id = a.clinic_id AND p.id = a.patient_id
+     WHERE a.clinic_id = :clinicId AND a.appt_date BETWEEN :from AND :to AND a.status = 'scheduled'
+       AND p.reminders = 1 AND (p.email IS NOT NULL OR a.contact_email IS NOT NULL)
+       AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.clinic_id = a.clinic_id AND m.appointment_id = a.id AND m.kind = 'reminder')`, { from, to }),
   /** Work still ahead of a doctor from the given day on. */
   async openForDoctor(doctorId, fromDate) {
     const row = await t.get(

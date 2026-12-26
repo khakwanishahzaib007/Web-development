@@ -37,8 +37,20 @@ function jwtSecret() {
   return generated('.jwt-secret', () => randomBytes(48).toString('hex'));
 }
 
+function mail() {
+  const url = process.env.SMTP_URL;
+  const appUrl = (process.env.APP_URL ?? `http://localhost:${process.env.PORT ?? 3000}`).replace(/\/+$/, '');
+  if (!URL.canParse(appUrl)) throw new Error('APP_URL must be a full address, such as https://app.example.com');
+  if (!url) return { mode: production ? 'off' : 'file', appUrl, from: 'clinicos@localhost', outboxDir: `${root}data/outbox` };
+  // Links in emails come from here and never from the request, which a sender can fake.
+  if (!process.env.APP_URL) throw new Error('SMTP_URL is set, so APP_URL is needed too: the address people open ClinicOS at. Links in emails use it.');
+  if (!process.env.MAIL_FROM) throw new Error('SMTP_URL is set, so MAIL_FROM is needed too: the address emails are sent from.');
+  return { mode: 'smtp', url, appUrl, from: process.env.MAIL_FROM };
+}
+
 export const loadConfig = () => ({
   port: Number(process.env.PORT ?? 3000),
+  mail: mail(),
   databaseFile: process.env.DATABASE_FILE ?? `${root}data/clinicos.db`,
   jwtSecret: jwtSecret(),
   dataKeys: dataKeys(),

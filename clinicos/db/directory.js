@@ -17,6 +17,13 @@ export const findLink = (db, tokenHash, now) => db.get(
 
 export const findClinicBySlug = (db, slug) => db.get('SELECT * FROM clinics WHERE slug = :slug', { slug });
 
+export const findClinicById = (db, id) => db.get('SELECT * FROM clinics WHERE id = :id', { id });
+
+/** For the mail worker, which serves every clinic. It then works through each clinic's own store. */
+export const clinicsWithReminders = (db) => db.all('SELECT * FROM clinics WHERE email_reminders = 1');
+export const dueMessages = (db, now) => db.all(
+  `SELECT id, clinic_id FROM messages WHERE status = 'queued' AND next_attempt_at <= :now ORDER BY next_attempt_at LIMIT 50`, { now });
+
 export const findDemoClinic = (db) => db.get('SELECT * FROM clinics WHERE is_demo = 1');
 
 export async function createClinic(db, clinic) {

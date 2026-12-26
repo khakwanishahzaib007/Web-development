@@ -6,9 +6,10 @@
  */
 export const SEALED = {
   patients: ['email', 'dob', 'blood_group', 'address', 'allergies', 'flags'],
-  appointments: ['reason'],
+  appointments: ['reason', 'contact_email'],
   visits: ['reason', 'diagnosis', 'notes'],
   prescription_items: ['drug', 'dose', 'frequency', 'duration', 'instructions'],
+  messages: ['recipient', 'content'],
   users: ['totp_secret', 'totp_pending'],
 };
 

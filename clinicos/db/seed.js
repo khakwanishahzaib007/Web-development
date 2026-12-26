@@ -72,7 +72,7 @@ async function createBase(db, timezone) {
   const store = createStore(db, clinicId);
   const password_hash = await hashPassword(DEMO_PASSWORD);
   const staff = {};
-  for (const [key, person] of Object.entries(STAFF)) staff[key] = await store.staff.createUser({ ...person, password_hash });
+  for (const [key, person] of Object.entries(STAFF)) staff[key] = await store.staff.createUser({ ...person, password_hash, email_verified_at: new Date().toISOString() });
   for (const [i, { doctor, ...service }] of Object.values(SERVICES).entries()) {
     await store.staff.createService({ ...service, doctor_id: doctor ? staff[doctor] : null, sort_order: i });
   }

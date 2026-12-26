@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { allow } from '../auth.js';
 import { conflict, notFound } from '../lib/errors.js';
-import { cents, loginEmail, parse, personName, text, time, z } from '../lib/validate.js';
+import { cents, email, loginEmail, parse, personName, text, time, z } from '../lib/validate.js';
 import { changedFields } from './patients.js';
 import { clearTwoFactor, inviteStaff, linkFor, setActive, updateStaff } from '../services/accounts.js';
 
@@ -42,6 +42,10 @@ const serviceInput = z.object({
 });
 const activeInput = z.object({ active: z.boolean() });
 
+const emailInput = z.object({
+  email, email_confirmations: z.boolean(), email_reminders: z.boolean(),
+  reminder_hours: z.number().int().refine((h) => [2, 24, 48, 72].includes(h), 'Choose when reminders go out.'),
+});
 const AUDIT_PAGE = 50;
 const blank = (schema) => z.preprocess((v) => v || undefined, schema.optional());
 const auditQuery = z.object({
@@ -50,18 +54,18 @@ const auditQuery = z.object({
 });
 
 /** Owner-only: staff, services and clinic details. */
-export function adminRoutes({ db, events }) {
+export function adminRoutes({ db, events, notify }) {
   const router = Router();
   router.use(allow('clinic:manage'));
   const changed = (req) => events.publish(req.clinic.id, 'settings');
-  const present = ({ session_version, clinic_id, ...user }) => user;
+  const present = ({ session_version, clinic_id, link_sent_at, ...user }) => user;
 
   router.get('/staff', async (req, res) => res.json({ staff: (await req.store.staff.list()).map(present) }));
   router.post('/staff', async (req, res) => {
     const input = parse(staffInput, req.body);
-    const { user, link } = await req.recorded('staff.invite', () => inviteStaff(db, req.store, input), () => ({ subject: input.full_name, detail: input.role }));
+    const { user, link, emailed } = await req.recorded('staff.invite', () => inviteStaff(db, req.store, notify, req.clinic, input), () => ({ subject: input.full_name, detail: input.role }));
     changed(req);
-    res.status(201).json({ user: present(user), link });
+    res.status(201).json({ user: present(user), link, emailed });
   });
   router.put('/staff/:id', async (req, res) => {
     const input = parse(staffInput, req.body);
@@ -77,10 +81,30 @@ export function adminRoutes({ db, events }) {
     res.json(present(user));
   });
   router.post('/staff/:id/link', async (req, res) => {
-    res.json(await req.recorded('staff.link', () => linkFor(req.store, req.params.id), async () => ({ subject: (await req.store.staff.findAny(req.params.id)).full_name })));
+    const { link, emailed } = await req.recorded('staff.link', () => linkFor(req.store, notify, req.clinic, req.params.id), ({ user }) => ({ subject: user.full_name }));
+    res.json({ ...link, emailed });
   });
   router.post('/staff/:id/clear-two-factor', async (req, res) => {
     res.json(present(await req.recorded('staff.two_factor_cleared', () => clearTwoFactor(req.store, req.user, req.params.id), (saved) => ({ subject: saved.full_name }))));
+  });
+  router.get('/email', async (req, res) => {
+    const { email: reply_to, email_confirmations, email_reminders, reminder_hours } = req.clinic;
+    res.json({
+      mode: notify.canSend(req.clinic) ? notify.mode : 'off', demo: Boolean(req.clinic.is_demo), confirmed: Boolean(await req.store.staff.verifiedOwner()),
+      settings: { email: reply_to, email_confirmations: Boolean(email_confirmations), email_reminders: Boolean(email_reminders), reminder_hours },
+      messages: await req.store.messages.recent(),
+    });
+  });
+  router.put('/email', async (req, res) => {
+    const input = parse(emailInput, req.body);
+    const row = { ...input, email_confirmations: Number(input.email_confirmations), email_reminders: Number(input.email_reminders) };
+    await req.recorded('clinic.email', () => req.store.staff.updateEmail(row), () => ({ detail: changedFields(req.clinic, row) }));
+    res.json({ ok: true });
+  });
+  router.post('/email/test', async (req, res) => {
+    if (!(await notify.canWriteToOthers(req.store, req.clinic))) throw conflict('Email is not ready for this clinic yet.');
+    await notify.test(req.store, req.clinic, req.user);
+    res.json({ ok: true });
   });
   router.get('/security', async (req, res) => res.json({ require_two_factor: Boolean(req.clinic.require_two_factor) }));
   router.put('/security', async (req, res) => {
