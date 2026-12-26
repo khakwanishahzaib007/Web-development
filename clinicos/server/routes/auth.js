@@ -24,10 +24,10 @@ const ownPassword = z.object({ password: z.string({ error: 'Enter your password.
 const code = z.string({ error: 'Enter the code.' }).trim().min(6, 'Enter the code.').max(30, 'That code is too long.');
 const STARTING_HOURS = { work_start: '09:00', work_end: '17:00', work_days: '1,2,3,4,5' };
 
-const session = (user, clinic, mailOn) => ({
+const session = (user, clinic, mailOn, publicDemo) => ({
   user: { id: user.id, full_name: user.full_name, email: user.email, role: user.role, specialty: user.specialty, two_factor: Boolean(user.two_factor), email_verified: Boolean(user.email_verified_at) },
   clinic: { name: clinic.name, slug: clinic.slug, timezone: clinic.timezone, currency: clinic.currency, address: clinic.address, phone: clinic.phone },
-  mail_on: mailOn,
+  mail_on: mailOn, public_demo: publicDemo,
   permissions: permissionsFor(user),
   setup_required: needsSetup(user, clinic), // two-factor must be set up before anything else opens
 });
@@ -36,7 +36,7 @@ export function authRoutes({ db, auth, config, notify, loginLimit, signupLimit, 
   const router = Router();
   const present = async (store, user) => {
     const clinic = await store.staff.clinic();
-    return session(user, clinic, notify.canSend(clinic));
+    return session(user, clinic, notify.canSend(clinic), Boolean(config.publicDemo));
   };
   const enter = async (res, store, user, status = 200) => {
     auth.startSession(res, user);

@@ -4,6 +4,7 @@ import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { allow, createAuth } from './auth.js';
 import { createEvents } from './lib/events.js';
+import { demoGuard } from './demo.js';
 import { HttpError } from './lib/errors.js';
 import { adminRoutes } from './routes/admin.js';
 import { analyticsRoutes } from './routes/analytics.js';
@@ -39,7 +40,7 @@ export function createApp({ db, config, mailer }) {
     skip: () => !config.rateLimits,
     handler: () => { throw new HttpError(429, message); },
   });
-  const events = createEvents();
+  const events = createEvents({ streamMinutes: config.streamMinutes });
   const auth = createAuth({ db, config });
   const notify = createNotifier({ mailer });
   const context = {
@@ -59,6 +60,7 @@ export function createApp({ db, config, mailer }) {
     next();
   });
   api.use(express.json({ limit: '200kb' }));
+  if (config.publicDemo) api.use(demoGuard(db));
   api.use('/auth', authRoutes(context));
   api.use('/public', publicBookingRoutes(context));
   api.use('/manage', manageRoutes(context));

@@ -110,6 +110,7 @@ function drawShell() {
     try { await api.post('/auth/verify-email/resend'); toast(`Sent to ${me().email}.`); } catch (error) { report(error); }
   }) }, 'Send it again');
   const banner = unconfirmed && h('div', { class: 'banner', role: 'status' }, h('p', null, h('strong', null, 'Confirm your email. '), `Open the link we sent to ${me().email}. Until then, your clinic cannot email patients or staff.`), resend);
+  const demo = state.session.public_demo && h('div', { class: 'banner' }, h('p', null, h('strong', null, 'Shared demo. '), 'Anyone can see what you enter, and it is cleared often. Do not use real patient details.'));
   const role = { owner: 'Owner', doctor: me().specialty, receptionist: 'Reception' }[me().role];
   replace(app, h('a', { class: 'skip', href: '#main', onClick: (e) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
     h('aside', { class: 'sidebar' },
@@ -123,7 +124,7 @@ function drawShell() {
           { label: me().two_factor ? 'Turn off two-factor sign-in' : 'Set up two-factor sign-in', onSelect: () => openTwoFactor(me().two_factor, () => dispatchEvent(new Event('session-changed'))) },
           { label: 'Lock screen', onSelect: lockNow }, { label: 'Sign out', onSelect: signOut }]) },
         h('span', { class: 'avatar', 'aria-hidden': 'true' }, me().full_name.replace(/^Dr\. /, '').split(' ').map((p) => p[0]).slice(0, 2).join('')),
-        h('span', { class: 'label' }, h('strong', null, me().full_name), h('span', { class: 'small muted' }, role))))), h('div', { class: 'content' }, banner, main));
+        h('span', { class: 'label' }, h('strong', null, me().full_name), h('span', { class: 'small muted' }, role))))), h('div', { class: 'content' }, banner, demo, main));
 }
 
 /* ---------- navigation ---------- */

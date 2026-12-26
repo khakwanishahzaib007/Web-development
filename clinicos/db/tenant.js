@@ -30,7 +30,7 @@ export function tenantDb(db, clinicId) {
     tx: db.tx,
     /** Table and column names come from code, never from a request. */
     async insert(table, row) {
-      const record = sealRow(db.cipher, table, { id: randomUUID(), ...row }, clinicId);
+      const record = sealRow(db.cipher, table, { id: db.newId?.() ?? randomUUID(), ...row }, clinicId);
       const columns = Object.keys(record);
       await run(
         `INSERT INTO ${table} (clinic_id, ${columns.join(', ')}) VALUES (:clinicId, ${columns.map((c) => `:${c}`).join(', ')})`,

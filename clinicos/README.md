@@ -28,6 +28,10 @@ The patient booking page is at `/book/harbour-street`. Press `?` in the app for 
 
 `npm test` runs the API suite on in-memory databases. `npm run db:reset` deletes the development database. Settings are listed in `.env.example`.
 
+## Public demo
+
+`api/index.js` and `vercel.json` run a shared demo on Vercel, with this folder as the project's root directory and `JWT_SECRET` and `DATA_KEY` set. It keeps everything in memory: entries disappear whenever the host restarts it, two people may briefly see different data, and accounts and settings are locked. **Never use it for a real clinic.** A real installation is a server that stays on and has a disk, running `npm start`.
+
 ## Structure
 
 ```

@@ -27,7 +27,7 @@ export const dueMessages = (db, now) => db.all(
 export const findDemoClinic = (db) => db.get('SELECT * FROM clinics WHERE is_demo = 1');
 
 export async function createClinic(db, clinic) {
-  const id = randomUUID();
+  const id = db.newId?.() ?? randomUUID();
   await db.run(
     `INSERT INTO clinics (id, slug, name, phone, address, timezone, currency, is_demo, created_at)
      VALUES (:id, :slug, :name, :phone, :address, :timezone, :currency, :is_demo, :created_at)`,
