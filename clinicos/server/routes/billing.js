@@ -23,8 +23,14 @@ const listQuery = z.object({
   q: z.string().max(100).optional(),
 });
 
+const amount = (value) => (value / 100).toFixed(2);
+
 export function billingRoutes({ events }) {
   const router = Router();
+  const about = async (req, invoiceId, detail) => {
+    const invoice = await req.store.billing.find(invoiceId);
+    return { patient_id: invoice.patient_id, subject: `INV-${String(invoice.number).padStart(4, '0')}`, detail: detail?.(invoice) };
+  };
   const reply = async (req, res, invoiceId, status = 200) => {
     events.publish(req.clinic.id, 'billing');
     res.status(status).json(await req.store.billing.find(invoiceId));
@@ -35,24 +41,29 @@ export function billingRoutes({ events }) {
   router.get('/invoices/:id', allow('billing:read'), async (req, res) => {
     const invoice = await req.store.billing.find(req.params.id);
     if (!invoice) throw notFound('Invoice');
+    await req.viewed('invoice.view', await about(req, invoice.id));
     res.json(invoice);
   });
   router.post('/invoices', allow('billing:write'), async (req, res) => {
     const input = parse(newInvoice, req.body);
-    await reply(req, res, await createInvoice(req.store, req.clinic, { visitId: input.visit_id, items: input.items, discount: input.discount_cents }), 201);
+    const created = await req.recorded('invoice.create', () => createInvoice(req.store, req.clinic, { visitId: input.visit_id, items: input.items, discount: input.discount_cents }),
+      (invoiceId) => about(req, invoiceId, (i) => `Total ${amount(i.total_cents)}`));
+    await reply(req, res, created, 201);
   });
   router.put('/invoices/:id', allow('billing:write'), async (req, res) => {
     const input = parse(z.object(lines), req.body);
-    await editInvoice(req.store, req.params.id, { items: input.items, discount: input.discount_cents });
+    await req.recorded('invoice.update', () => editInvoice(req.store, req.params.id, { items: input.items, discount: input.discount_cents }),
+      () => about(req, req.params.id, (i) => `Total ${amount(i.total_cents)}`));
     await reply(req, res, req.params.id);
   });
   router.post('/invoices/:id/payments', allow('billing:write'), async (req, res) => {
     const input = parse(payment, req.body);
-    await recordPayment(req.store, req.clinic, req.params.id, { amount: input.amount_cents, method: input.method, userId: req.user.id });
+    await req.recorded('invoice.payment', () => recordPayment(req.store, req.clinic, req.params.id, { amount: input.amount_cents, method: input.method, userId: req.user.id }),
+      () => about(req, req.params.id, () => `${amount(input.amount_cents)} by ${input.method}`));
     await reply(req, res, req.params.id);
   });
   router.post('/invoices/:id/reverse-payments', allow('billing:write'), async (req, res) => {
-    await reversePayments(req.store, req.clinic, req.params.id, req.user.id);
+    await req.recorded('invoice.reverse', () => reversePayments(req.store, req.clinic, req.params.id, req.user.id), () => about(req, req.params.id));
     await reply(req, res, req.params.id);
   });
   router.get('/drawer', allow('billing:read'), async (req, res) => {

@@ -4,13 +4,14 @@ import { createStore } from '../../db/tenant.js';
 import { conflict, HttpError, notFound } from '../lib/errors.js';
 import { hashPassword, verifyPassword } from '../lib/passwords.js';
 import { clinicNow } from '../lib/time.js';
+import { actor, CLEARED } from './signin.js';
 
 const LINK_DAYS = 7;
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
 const emailTaken = () => new HttpError(409, 'That email already has an account.', { email: 'That email already has an account.' });
 
 /** Registers a clinic and its first owner. */
-export async function registerClinic(db, { clinic_name, slug, timezone, currency, password, ...owner }) {
+export async function registerClinic(db, { clinic_name, slug, timezone, currency, password, ...owner }, ip) {
   const password_hash = await hashPassword(password); // slow on purpose, so done before the write lock
   return db.tx(async () => {
     if (await findClinicBySlug(db, slug)) {
@@ -20,7 +21,9 @@ export async function registerClinic(db, { clinic_name, slug, timezone, currency
     const clinicId = await createClinic(db, { name: clinic_name, slug, timezone, currency });
     const store = createStore(db, clinicId);
     const id = await store.staff.createUser({ ...owner, role: 'owner', password_hash });
-    return { store, user: await store.staff.find(id) };
+    const user = await store.staff.find(id);
+    await store.audit.add({ ...actor(user, ip), action: 'clinic.registered' });
+    return { store, user };
   });
 }
 
@@ -37,21 +40,23 @@ export async function readLink(db, token) {
   return link;
 }
 
-export async function redeemLink(db, token, password) {
+export async function redeemLink(db, token, password, ip) {
   await readLink(db, token); // cheap refusal before the slow hash
   const password_hash = await hashPassword(password);
   return db.tx(async () => {
     const link = await readLink(db, token);
     const store = createStore(db, link.clinic_id);
-    await store.staff.updateUser(link.user_id, { password_hash, activated_at: link.activated_at ?? new Date().toISOString() });
+    await store.staff.updateUser(link.user_id, { password_hash, activated_at: link.activated_at ?? new Date().toISOString(), failed_logins: 0, locked_until: null });
     await store.staff.removeLink(link.user_id);
     await store.staff.signOutEverywhere(link.user_id);
-    return { store, user: await store.staff.find(link.user_id) };
+    const user = await store.staff.find(link.user_id);
+    await store.audit.add({ ...actor(user, ip), action: link.activated_at ? 'account.password_reset' : 'account.joined' });
+    return { store, user };
   });
 }
 
-export async function changeOwnPassword(store, user, { current, password }) {
-  if (!(await verifyPassword(current, await store.staff.passwordHash(user.id)))) {
+export async function changeOwnPassword(store, user, { current, password }, ip) {
+  if (!(await verifyPassword(current, (await store.staff.secrets(user.id)).password_hash))) {
     throw new HttpError(400, 'That is not your current password.', { current: 'That is not your current password.' });
   }
   const password_hash = await hashPassword(password);
@@ -59,6 +64,7 @@ export async function changeOwnPassword(store, user, { current, password }) {
     await store.staff.updateUser(user.id, { password_hash });
     await store.staff.removeLink(user.id);
     await store.staff.signOutEverywhere(user.id);
+    await store.audit.add({ ...actor(user, ip), action: 'account.password_changed' });
     return store.staff.find(user.id);
   });
 }
@@ -112,6 +118,16 @@ export function setActive(store, clinic, actor, id, active) {
     await store.staff.updateUser(id, { active: active ? 1 : 0 });
     return store.staff.findAny(id);
   });
+}
+
+/** For someone who lost their phone and their recovery codes. */
+export async function clearTwoFactor(store, actingUser, id) {
+  const user = await target(store, id);
+  if (id === actingUser.id) throw conflict('Turn off your own two-factor sign-in from your account menu.');
+  if (!user.two_factor) throw conflict(`${user.full_name} does not use two-factor sign-in.`);
+  await store.staff.updateUser(id, CLEARED);
+  await store.staff.signOutEverywhere(id);
+  return store.staff.findAny(id);
 }
 
 export function linkFor(store, id) {

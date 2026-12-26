@@ -17,7 +17,7 @@ test('overlapping consultations are not counted twice', () => {
 });
 
 test('work outside a transaction is not swept into its rollback', async () => {
-  const db = openSqlite(':memory:');
+  const db = openSqlite(':memory:', {});
   await db.exec('CREATE TABLE t (n INTEGER)');
   const failing = db.tx(async () => {
     await db.run('INSERT INTO t VALUES (1)');

@@ -5,6 +5,7 @@ import { clock, fromCents, money, toCents } from '../format.js';
 import { currencies, timezones } from '../locale.js';
 import { me } from '../state.js';
 import { busy, clearErrors, confirm, empty, field, input, notice, openForm, openMenu, pill, report, select, showErrors, toast } from '../ui.js';
+import { securityTab } from './security.js';
 
 const ROLES = [['doctor', 'Doctor'], ['receptionist', 'Reception'], ['owner', 'Owner']];
 const ROLE = Object.fromEntries(ROLES);
@@ -14,7 +15,7 @@ const ROLE_HINT = {
   owner: 'Full access, including billing, performance and these settings.',
 };
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
-const TABS = [['staff', 'Staff'], ['services', 'Services'], ['clinic', 'Clinic']];
+const TABS = [['staff', 'Staff'], ['services', 'Services'], ['clinic', 'Clinic'], ['security', 'Security']];
 const check = (name, label, checked, props = {}) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name, checked, ...props }), h('span', null, label));
 const days = (list) => DAYS.filter(([n]) => list.split(',').includes(String(n))).map(([, d]) => d).join(', ');
 
@@ -24,7 +25,7 @@ export async function settingsView(root, { tab = 'staff' }) {
   const actions = h('div', { class: 'actions' });
   replace(root, h('header', { class: 'page-head' }, h('h1', null, 'Settings'), actions),
     h('nav', { class: 'tabs', 'aria-label': 'Settings' }, TABS.map(([key, label]) => h('a', { href: `/settings/${key}`, 'aria-current': key === tab ? 'page' : null }, label))), body);
-  await { staff: staffTab, services: servicesTab, clinic: clinicTab }[tab](body, actions);
+  await { staff: staffTab, services: servicesTab, clinic: clinicTab, security: securityTab }[tab](body, actions);
   return { title: 'Settings' };
 }
 
@@ -92,11 +93,18 @@ async function staffTab(body, actions) {
     toast(active ? `${p.full_name} can sign in again.` : `${p.full_name} is deactivated and signed out.`);
     await load();
   };
+  const clearTwoFactor = async (p) => {
+    await api.post(`/admin/staff/${p.id}/clear-two-factor`);
+    toast(`Two-factor is cleared for ${p.full_name}.`);
+    await load();
+  };
   const link = (p) => api.post(`/admin/staff/${p.id}/link`).then((l) => showLink(p, l)).catch(report);
   const menu = (p) => [
     { label: 'Edit', onSelect: () => edit(p) },
     ...(p.active && p.id !== me().id ? [
       { label: p.activated_at ? 'Create password reset link' : 'Create new invitation link', onSelect: () => link(p) },
+      ...(p.two_factor ? [{ label: 'Clear two-factor sign-in', onSelect: () => confirm({ title: `Clear two-factor for ${p.full_name}?`, action: 'Clear two-factor', onConfirm: () => clearTwoFactor(p),
+        text: 'Do this only if they have lost their phone and recovery codes, and you are sure it is them asking. They are signed out, and their password alone will let them in.' }) }] : []),
       { label: 'Deactivate', danger: true, onSelect: () => confirm({ title: `Deactivate ${p.full_name}?`, action: 'Deactivate', onConfirm: () => setActive(p, false),
         text: 'They are signed out at once and cannot sign in. Their notes, invoices and past appointments stay. You can reactivate them later.' }) }] : []),
     ...(p.active ? [] : [{ label: 'Reactivate', onSelect: () => setActive(p, true).catch(report) }]),
@@ -108,7 +116,7 @@ async function staffTab(body, actions) {
         h('td', null, h('strong', null, p.full_name), p.id === me().id && h('span', { class: 'muted' }, ' (you)'), h('p', { class: 'small muted' }, p.email)),
         h('td', null, ROLE[p.role], p.practises ? h('p', { class: 'small muted' }, [p.role === 'owner' && 'Sees patients', p.specialty].filter(Boolean).join(', ')) : null),
         h('td', { class: 'num' }, p.practises ? [`${clock(p.work_start)} to ${clock(p.work_end)}`, h('p', { class: 'small muted' }, days(p.work_days))] : '–'),
-        h('td', null, !p.active ? pill('completed', 'Deactivated') : p.activated_at ? pill('paid', 'Active') : pill('partial', 'Invited')),
+        h('td', null, !p.active ? pill('completed', 'Deactivated') : p.activated_at ? pill('paid', 'Active') : pill('partial', 'Invited'), p.active && p.two_factor ? h('p', { class: 'small muted' }, 'Two-factor on') : null),
         h('td', { class: 'right' }, h('button', { class: 'btn btn-quiet btn-icon', type: 'button', 'aria-label': `More for ${p.full_name}`, 'aria-haspopup': 'menu', onClick: (e) => openMenu(e.currentTarget, menu(p)) }, icon('more')))))))));
   }
   await load();

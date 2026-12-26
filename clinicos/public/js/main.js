@@ -1,13 +1,15 @@
-import { api, whenSignedOut } from './api.js';
+import { api, whenSetupRequired, whenSignedOut } from './api.js';
 import { forgetDirectory, openWalkIn } from './components/appointment-forms.js';
+import { openTwoFactor, twoFactorSetup } from './components/sign-in.js';
 import { h, icon, replace } from './dom.js';
 import { setCurrency } from './format.js';
+import { clearLock, isLocked, lockScreen, markActive, watchIdle } from './lock.js';
 import { go, match, route, startRouter } from './router.js';
 import { can, clinic, live, me, state } from './state.js';
 import { empty, field, input, openForm, openMenu, report, toast } from './ui.js';
 import { analyticsView } from './views/analytics.js';
 import { billingView, invoiceView } from './views/billing.js';
-import { joinView, loginView, signupView } from './views/login.js';
+import { joinView, loginView, requiredSetupView, signupView } from './views/login.js';
 import { patientView } from './views/patient.js';
 import { patientsView } from './views/patients.js';
 import { settingsView } from './views/settings.js';
@@ -52,7 +54,7 @@ function toggleTheme() {
 }
 function showShortcuts() {
   const rows = [['W', 'Walk-in check-in'], ['N', 'New appointment (on Today)'], ['J / K', 'Next / previous in the queue'], ['Enter', 'Do the highlighted action'], ['/', 'Search'],
-    ...NAV.filter((n) => can(n.permission)).map((n) => [`G then ${n.key.toUpperCase()}`, `Go to ${n.label}`]), ['[', 'Collapse the sidebar'], ['?', 'Show this list']];
+    ...NAV.filter((n) => can(n.permission)).map((n) => [`G then ${n.key.toUpperCase()}`, `Go to ${n.label}`]), ['L', 'Lock the screen'], ['[', 'Collapse the sidebar'], ['?', 'Show this list']];
   const dialog = h('dialog', { 'aria-labelledby': 'keys-title' }, h('header', { class: 'dialog-head' }, h('h2', { id: 'keys-title' }, 'Keyboard shortcuts'), h('button', { class: 'btn btn-quiet btn-icon', type: 'button', 'aria-label': 'Close', onClick: () => dialog.close() }, icon('close'))),
     h('div', { class: 'dialog-body' }, h('dl', { class: 'keys' }, rows.map(([k, what]) => [h('dt', null, h('kbd', null, k)), h('dd', null, what)]))));
   dialog.addEventListener('close', () => dialog.remove());
@@ -74,6 +76,28 @@ function changePassword() {
     },
   });
 }
+/** Ends the session on the server but keeps this screen's unsaved work under the lock. */
+function lock(reason) {
+  if (!state.session || isLocked()) return;
+  live.pause();
+  document.querySelector('.menu')?.hidePopover();
+  lockScreen({
+    reason,
+    onUnlock: (session) => {
+      const same = session.clinic.slug === clinic().slug && !session.setup_required && session.permissions.join() === state.session.permissions.join();
+      if (!same) { enter(session); return; }
+      state.session = session;
+      markActive();
+      live.resume();
+    },
+    onSwitch: () => showLogin(),
+  });
+}
+function lockNow(reason = 'Your work is kept as you left it.') {
+  if (!state.session || isLocked()) return;
+  lock(reason);
+  api.post('/auth/logout').catch(report);
+}
 async function signOut() {
   try { await api.post('/auth/logout'); } catch (error) { report(error); return; }
   showLogin();
@@ -90,13 +114,16 @@ function drawShell() {
         h('button', { type: 'button', title: 'Copy booking link', onClick: copyBookingLink }, icon('link'), h('span', { class: 'label' }, 'Copy booking link')),
         h('button', { type: 'button', class: 'collapse', title: 'Collapse sidebar (shortcut: [)', onClick: toggleSidebar }, icon('sidebar'), h('span', { class: 'label' }, 'Collapse sidebar')),
         h('button', { type: 'button', class: 'account', title: me().full_name, 'aria-haspopup': 'menu', onClick: (e) => openMenu(e.currentTarget, [
-          { label: 'Keyboard shortcuts', onSelect: showShortcuts }, { label: 'Switch light or dark', onSelect: toggleTheme }, { label: 'Change password', onSelect: changePassword }, { label: 'Sign out', onSelect: signOut }]) },
+          { label: 'Keyboard shortcuts', onSelect: showShortcuts }, { label: 'Switch light or dark', onSelect: toggleTheme }, { label: 'Change password', onSelect: changePassword },
+          { label: me().two_factor ? 'Turn off two-factor sign-in' : 'Set up two-factor sign-in', onSelect: () => openTwoFactor(me().two_factor, () => dispatchEvent(new Event('session-changed'))) },
+          { label: 'Lock screen', onSelect: lockNow }, { label: 'Sign out', onSelect: signOut }]) },
         h('span', { class: 'avatar', 'aria-hidden': 'true' }, me().full_name.replace(/^Dr\. /, '').split(' ').map((p) => p[0]).slice(0, 2).join('')),
         h('span', { class: 'label' }, h('strong', null, me().full_name), h('span', { class: 'small muted' }, role))))), main);
 }
 
 /* ---------- navigation ---------- */
 async function render() {
+  if (state.session?.setup_required) return;
   if (!state.session) { showLogin(); return; }
   const found = match(location.pathname);
   if (!found) { go('/today', { replaceState: true }); return; }
@@ -125,6 +152,7 @@ async function render() {
   screen?.shown?.();
 }
 function showLogin() {
+  clearLock();
   live.stop();
   forgetDirectory();
   screen?.destroy?.();
@@ -141,6 +169,12 @@ function enter(session) {
   live.stop();
   state.session = session;
   setCurrency(session.clinic.currency);
+  markActive();
+  if (session.setup_required) {
+    delete app.dataset.sidebar;
+    requiredSetupView(app, { setup: twoFactorSetup(() => api.get('/auth/me').then(enter, report)), onSignOut: signOut });
+    return;
+  }
   drawShell();
   live.start();
   live.on(['settings'], forgetDirectory);
@@ -150,7 +184,7 @@ function enter(session) {
 /* ---------- keyboard ---------- */
 let leader = 0;
 addEventListener('keydown', (event) => {
-  if (!state.session || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+  if (!state.session || state.session.setup_required || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
   if (event.target.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('dialog[open], .menu')) return;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   const run = (fn) => { event.preventDefault(); fn(); };
@@ -164,11 +198,23 @@ addEventListener('keydown', (event) => {
   else if (screen?.keys?.[key]) run(screen.keys[key]);
   else if (key === '/') run(() => go('/patients'));
   else if (key === 'w') run(() => openWalkIn().catch(report));
+  else if (key === 'l') run(() => lockNow());
   else if (key === '[') run(toggleSidebar);
   else if (key === '?') run(showShortcuts);
 });
 
-whenSignedOut(() => { if (state.session) { showLogin(); toast('Your session ended. Sign in again.', { error: true }); } });
+// Covers rather than clears, so an expired session never costs anyone their notes.
+whenSignedOut(() => lock('Your session ended. Your work is kept as you left it.'));
+whenSetupRequired(() => {
+  if (!state.session || state.session.setup_required) return;
+  state.session.setup_required = true;
+  screen?.destroy?.();
+  screen = null;
+  navigation += 1;
+  document.querySelectorAll('dialog').forEach((d) => d.close());
+  enter(state.session);
+});
+watchIdle(() => { if (state.session && !state.session.setup_required) lockNow('Nobody used this screen for 15 minutes. Your work is kept as you left it.'); });
 /** After editing yourself or the clinic: names, permissions and currency may differ. */
 addEventListener('session-changed', async () => {
   try {

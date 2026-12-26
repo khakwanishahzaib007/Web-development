@@ -82,7 +82,7 @@ export function changeStatus(store, clinic, appointmentId, target) {
     const appointment = await store.appointments.find(appointmentId);
     if (!appointment) throw notFound('Appointment');
     const from = appointment.status;
-    if (from === target) return;
+    if (from === target) return null;
     const isWalkIn = appointment.source === 'walk_in';
     if (!TRANSITIONS[from].includes(target) || (isWalkIn && target === 'scheduled')) {
       throw conflict(`${appointment.patient_name} is already ${LABEL[from]}, so they cannot be ${LABEL[target]}.`);
@@ -119,5 +119,6 @@ export function changeStatus(store, clinic, appointmentId, target) {
     }
     if (target === 'completed') changes.completed_at = at;
     await store.appointments.update(appointmentId, changes);
+    return { from, patientId: appointment.patient_id };
   });
 }

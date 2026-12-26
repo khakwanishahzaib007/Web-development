@@ -1,4 +1,4 @@
-const USER = 'id, clinic_id, email, full_name, role, specialty, work_start, work_end, work_days, active, practises, activated_at, session_version';
+const USER = 'id, clinic_id, email, full_name, role, specialty, work_start, work_end, work_days, active, practises, activated_at, session_version, CASE WHEN totp_secret IS NULL THEN 0 ELSE 1 END AS two_factor';
 
 export const staff = (t) => ({
   clinic: () => t.get('SELECT * FROM clinics WHERE id = :clinicId'),
@@ -6,9 +6,14 @@ export const staff = (t) => ({
     'UPDATE clinics SET name = :name, phone = :phone, address = :address, timezone = :timezone, currency = :currency WHERE id = :clinicId',
     { name, phone, address, timezone, currency }),
 
+  requireTwoFactor: (on) => t.run('UPDATE clinics SET require_two_factor = :on WHERE id = :clinicId', { on }),
+
   find: (id) => t.get(`SELECT ${USER} FROM users WHERE clinic_id = :clinicId AND id = :id AND active = 1`, { id }),
   findAny: (id) => t.get(`SELECT ${USER} FROM users WHERE clinic_id = :clinicId AND id = :id`, { id }),
-  passwordHash: async (id) => (await t.get('SELECT password_hash FROM users WHERE clinic_id = :clinicId AND id = :id', { id })).password_hash,
+  /** For the sign-in service only. Never part of a response. */
+  secrets: (id) => t.get(
+    `SELECT password_hash, totp_secret, totp_pending, totp_last_step, recovery_codes, failed_logins, locked_until
+     FROM users WHERE clinic_id = :clinicId AND id = :id`, { id }),
   list: () => t.all(`SELECT ${USER} FROM users WHERE clinic_id = :clinicId ORDER BY active DESC, full_name`),
   /** Everyone who sees patients now, including owners who practise. */
   doctors: () => t.all(

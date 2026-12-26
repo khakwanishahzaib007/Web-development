@@ -31,7 +31,8 @@ export function createApp({ db, config }) {
     strictTransportSecurity: config.cookieSecure,
   }));
 
-  const limit = (max, message) => rateLimit({
+  const limit = (max, message, options) => rateLimit({
+    ...options,
     windowMs: 15 * 60_000, limit: max, standardHeaders: 'draft-8', legacyHeaders: false,
     skip: () => !config.rateLimits,
     handler: () => { throw new HttpError(429, message); },
@@ -40,7 +41,7 @@ export function createApp({ db, config }) {
   const auth = createAuth({ db, config });
   const context = {
     db, auth, config, events,
-    loginLimit: limit(20, 'Too many sign-in attempts. Try again in 15 minutes.'),
+    loginLimit: limit(20, 'Too many failed attempts from this connection. Try again in 15 minutes.', { skipSuccessfulRequests: true }),
     signupLimit: limit(10, 'Too many sign-ups from this connection. Try again later.'),
     bookingLimit: limit(20, 'Too many bookings from this connection. Try again later or call the clinic.'),
   };
@@ -55,7 +56,7 @@ export function createApp({ db, config }) {
   api.use(express.json({ limit: '200kb' }));
   api.use('/auth', authRoutes(context));
   api.use('/public', publicBookingRoutes(context));
-  api.use(auth.requireUser);
+  api.use(auth.requireUser, auth.requireTwoFactor);
   api.get('/events', allow('queue:read'), (req, res) => events.subscribe(req.clinic.id, req, res));
   api.use('/patients', patientRoutes());
   api.use('/visits', visitRoutes(context));
@@ -70,7 +71,7 @@ export function createApp({ db, config }) {
     if (status >= 500) console.error(error);
     const message = status >= 500 ? 'Something went wrong on our side. Try again.'
       : error.type === 'entity.parse.failed' ? 'That request was not valid JSON.' : error.message;
-    res.status(status).json({ error: { message, fields: error.fields } });
+    res.status(status).json({ error: { message, fields: error.fields, code: error.code === 'two_factor_required' ? error.code : undefined } });
   });
   app.use('/api', api);
 

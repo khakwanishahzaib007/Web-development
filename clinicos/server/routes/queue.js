@@ -13,8 +13,10 @@ const booking = z.object({ ...who, ...visit, date, time }).refine(...pickedOne);
 const walkIn = z.object({ ...who, ...visit }).refine(...pickedOne);
 const slotQuery = z.object({ doctor_id: id('doctor'), service_id: id('service'), date });
 
-async function resolvePatient(store, input) {
-  if (input.new_patient) return store.patients.create(input.new_patient);
+async function resolvePatient({ store, recorded }, input) {
+  if (input.new_patient) {
+    return recorded('patient.create', () => store.patients.create(input.new_patient), (id) => ({ patient_id: id }));
+  }
   if (!(await store.patients.find(input.patient_id))) throw notFound('Patient');
   return input.patient_id;
 }
@@ -40,22 +42,25 @@ export function queueRoutes({ events }) {
   });
   router.post('/appointments', allow('queue:write'), async (req, res) => {
     const input = parse(booking, req.body);
-    const created = await req.store.tx(async () => bookAppointment(req.store, req.clinic, {
-      patientId: await resolvePatient(req.store, input), doctorId: input.doctor_id, serviceId: input.service_id,
+    let patientId;
+    const created = await req.recorded('appointment.book', async () => bookAppointment(req.store, req.clinic, {
+      patientId: (patientId = await resolvePatient(req, input)), doctorId: input.doctor_id, serviceId: input.service_id,
       date: input.date, time: input.time, reason: input.reason, source: 'staff',
-    }));
+    }), () => ({ patient_id: patientId, detail: `${input.date} ${input.time}` }));
     await reply(req, res, created, 201);
   });
   router.post('/appointments/walk-in', allow('queue:write'), async (req, res) => {
     const input = parse(walkIn, req.body);
-    const created = await req.store.tx(async () => checkInWalkIn(req.store, req.clinic, {
-      patientId: await resolvePatient(req.store, input), doctorId: input.doctor_id, serviceId: input.service_id, reason: input.reason,
-    }));
+    let patientId;
+    const created = await req.recorded('appointment.walk_in', async () => checkInWalkIn(req.store, req.clinic, {
+      patientId: (patientId = await resolvePatient(req, input)), doctorId: input.doctor_id, serviceId: input.service_id, reason: input.reason,
+    }), () => ({ patient_id: patientId }));
     await reply(req, res, created, 201);
   });
   router.post('/appointments/:id/status', allow('queue:write'), async (req, res) => {
     const { status } = parse(z.object({ status: z.enum(Object.keys(TRANSITIONS), 'Choose a valid status.') }), req.body);
-    await changeStatus(req.store, req.clinic, req.params.id, status);
+    await req.recorded('appointment.status', () => changeStatus(req.store, req.clinic, req.params.id, status),
+      (moved) => moved && { patient_id: moved.patientId, detail: `${moved.from} > ${status}` });
     await reply(req, res, req.params.id);
   });
   return router;

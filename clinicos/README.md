@@ -3,6 +3,7 @@
 Multi-tenant practice management for small clinics, dentists and specialists.
 Stage 1: core architecture, sign-in and roles, patient records, live queue and calendar, billing, public booking, owner analytics.
 Stage 2: clinic registration, staff invitations and administration, services and clinic settings.
+Stage 3: audit log, two-factor sign-in, screen lock, encryption at rest, backups.
 
 ## Run it
 
@@ -48,7 +49,7 @@ tests/     workflow, tenant isolation, roles, booking races, money
 | Write notes and prescriptions | own visits, if they see patients | own visits | no |
 | Billing and cash drawer | yes | no | yes |
 | Performance dashboard | yes | no | no |
-| Staff, services, clinic settings | yes | no | no |
+| Staff, services, clinic settings, audit log | yes | no | no |
 
 **Accounts.** Clinics register at `/signup`; turn that off with `SIGNUPS_OPEN=false`. One email belongs to one clinic. There is no email service, so inviting someone or resetting a password gives the owner a one-time link to send themselves. Links last 7 days, only their hash is stored, and a new one replaces the last. A new password, a reset or deactivation ends that person's existing sessions. People and services are deactivated or retired, never deleted, so history stays intact. Someone with open appointments cannot be deactivated, and a clinic always keeps one owner who can sign in.
 
@@ -57,6 +58,8 @@ If an owner is locked out and no other owner can help, whoever runs the server c
 ```bash
 npm run reset-link -- owner@example.com
 ```
+
+Add `--clear-two-factor` if they also lost their phone and recovery codes.
 
 **Queue**: Scheduled → Checked in → In consultation → Completed, plus No-show and Cancelled. Tokens are issued in arrival order at check-in. Starting a consultation opens a visit, so every consultation can be documented and billed. Changes reach other open screens through server-sent events, which carry no patient data.
 
@@ -68,15 +71,47 @@ npm run reset-link -- owner@example.com
 - Average wait: check-in to consultation start.
 - Utilisation: time in consultation ÷ the doctor's working hours. Overlaps count once.
 
+## Security
+
+**Audit log** (Settings, Security). Records sign-ins, failed sign-ins, and every opening or change of a patient, visit, appointment, invoice, staff member, service or setting: who, when, from which address. It names the fields that changed, never their contents. A change and its entry are saved together or not at all. Repeat views by one person count once per ten minutes. Lists and searches are not logged, though they show names, phone numbers and allergies.
+
+Entries are chained with a key kept outside the database, so editing, inserting or removing one is detected and shown. The exception: deleting the *newest* entries leaves a shorter chain that still looks whole. Compare with a backup if you suspect that.
+
+**Two-factor sign-in** uses any authenticator app, with ten one-use recovery codes. An owner can require it for the whole clinic, and can clear it for someone who lost their phone. A password reset link does not bypass it.
+
+**Failed sign-ins.** Eight in a row pause an account for 15 minutes. The message is the same for a wrong password, an unknown email and a paused account.
+
+**Screen lock.** After 15 minutes without input, or on pressing `L`, the session ends on the server and the screen is covered. Signing back in returns to the same place with unsaved notes intact.
+
+**Encryption at rest** (AES-256-GCM). Encrypted: visit reasons, diagnoses, notes, prescriptions, allergies, flags, and patients' email, address, date of birth and blood group. **Not encrypted**, because they are searched, linked or added up: patient names, phone numbers, appointment times, services and invoices. Use an encrypted disk for those. Records from earlier versions are encrypted at the next start.
+
+**Backups.** One is made daily while the app runs, encrypted whole, read back and checked, and the newest 14 are kept in `BACKUP_DIR`. Put that on another machine or a synced folder. A failed backup is logged with `[backup] FAILED`; watch for it.
+
+```bash
+npm run backup
+```
+
+```bash
+npm run restore -- path/to/file.backup
+```
+
+Restoring needs the app stopped, checks the file first, and keeps the database it replaces.
+
+**The key.** `DATA_KEY` opens all of this, backups included. Keep a copy away from the server: if it is lost, nobody can recover the data. To change it, set the new key, put the old one in `DATA_KEY_PREVIOUS`, and restart. Keep the old one listed so older backups and audit entries can still be read and verified.
+
 ## Moving to PostgreSQL
 
 1. Implement the contract documented at the top of `db/client.js` using `pg`, rewriting `:name` parameters to `$1…$n`.
 2. Migrations and queries avoid SQLite-only syntax, but have not yet been run on PostgreSQL.
 3. SQLite serialises writers, which is what makes slot, token and number allocation race-free. On PostgreSQL run `tx` as SERIALIZABLE with retries, or lock the clinic row first.
-4. With more than one app server, back `server/lib/events.js` with LISTEN/NOTIFY and give the rate limiter a shared store.
+4. Backups use SQLite's own copy function. Replace `copyTo` and restore with `pg_dump` and `pg_restore`.
+5. With more than one app server, back `server/lib/events.js` with LISTEN/NOTIFY and give the rate limiter a shared store.
 
 ## Before real patients
 
-Set `NODE_ENV=production` and `JWT_SECRET`, serve over HTTPS, and set `TRUST_PROXY` behind a proxy. Production does not create the demo clinic.
+1. Set `NODE_ENV=production`, `JWT_SECRET` and `DATA_KEY`. The app refuses to start without the last two. Production does not create the demo clinic.
+2. Serve over HTTPS, and set `TRUST_PROXY` behind a proxy, or every audit entry shows the proxy's address.
+3. Use an encrypted disk, send backups to another machine, and practise a restore.
+4. Have someone independent review the security, and check the health-privacy law where you operate (HIPAA, GDPR or local equivalents). This software alone does not make a clinic compliant.
 
-Not built yet: email verification at sign-up, two-factor sign-in, moving a doctor's appointments to a colleague, holidays and time off, subscription billing for clinics, audit log of record access, encryption at rest, backups, booking confirmations by SMS or email, tax on invoices. Prescriptions are **not** checked against allergies; allergies are only displayed beside the builder.
+Not built yet: email verification at sign-up, moving a doctor's appointments to a colleague, holidays and time off, data export or erasure for a patient, retention rules, booking confirmations by SMS or email, tax on invoices, subscription billing for clinics. Prescriptions are **not** checked against allergies; allergies are only displayed beside the builder.

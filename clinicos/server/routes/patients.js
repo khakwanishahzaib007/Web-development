@@ -18,6 +18,10 @@ const searchQuery = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 
+/** Names of the fields whose value differs. The log says what changed, never to what. */
+export const changedFields = (before, after) => Object.keys(after)
+  .filter((k) => after[k] !== undefined && JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null)).join(', ');
+
 /** Front desk sees that a visit happened, and its billing state, but not what was said. */
 export const redactVisit = ({ notes, diagnosis, prescriptions, follow_up_on, ...rest }) => ({ ...rest, redacted: true });
 
@@ -27,12 +31,13 @@ export function patientRoutes() {
     res.json(await req.store.patients.search(parse(searchQuery, req.query)));
   });
   router.post('/', allow('patients:write'), async (req, res) => {
-    const id = await req.store.patients.create(parse(patientInput, req.body));
+    const id = await req.recorded('patient.create', () => req.store.patients.create(parse(patientInput, req.body)), (created) => ({ patient_id: created }));
     res.status(201).json(await req.store.patients.find(id));
   });
   router.get('/:id', allow('patients:read'), async (req, res) => {
     const patient = await req.store.patients.find(req.params.id);
     if (!patient) throw notFound('Patient');
+    await req.viewed('patient.view', { patient_id: patient.id });
     const visits = await req.store.visits.forPatient(patient.id);
     res.json({
       patient,
@@ -41,7 +46,11 @@ export function patientRoutes() {
     });
   });
   router.put('/:id', allow('patients:write'), async (req, res) => {
-    if (!(await req.store.patients.update(req.params.id, parse(patientInput, req.body)))) throw notFound('Patient');
+    const before = await req.store.patients.find(req.params.id);
+    if (!before) throw notFound('Patient');
+    const input = parse(patientInput, req.body);
+    const detail = changedFields(before, input);
+    await req.recorded('patient.update', () => req.store.patients.update(before.id, input), () => detail && { patient_id: before.id, detail });
     res.json(await req.store.patients.find(req.params.id));
   });
   return router;

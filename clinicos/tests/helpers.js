@@ -1,3 +1,4 @@
+import { createCipher } from '../db/cipher.js';
 import { openSqlite } from '../db/client.js';
 import { createClinic } from '../db/directory.js';
 import { migrate } from '../db/migrate.js';
@@ -6,8 +7,8 @@ import { createStore } from '../db/tenant.js';
 import { createApp } from '../server/app.js';
 import { hashPassword } from '../server/lib/passwords.js';
 
-export async function startApp({ rateLimits = false, signupsOpen = true } = {}) {
-  const db = openSqlite(':memory:');
+export async function startApp({ rateLimits = false, signupsOpen = true, file = ':memory:' } = {}) {
+  const db = openSqlite(file, { cipher: createCipher([Buffer.alloc(32, 7)]) });
   await migrate(db);
   await seedDemo(db, { timezone: 'America/New_York' });
   const { app, events } = createApp({ db, config: { jwtSecret: 'x'.repeat(40), cookieSecure: false, trustProxy: 0, rateLimits, signupsOpen, seedDemo: true } });

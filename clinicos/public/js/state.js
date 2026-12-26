@@ -9,6 +9,7 @@ const listeners = new Set();
 let source;
 export const live = {
   start() {
+    source?.close();
     source = new EventSource('/api/events');
     const notify = (topic) => { for (const fn of listeners) fn(topic); };
     source.addEventListener('change', (event) => notify(JSON.parse(event.data).topic));
@@ -16,6 +17,10 @@ export const live = {
     let opened = false;
     source.addEventListener('open', () => { if (opened) notify('all'); opened = true; });
   },
+  /** Closes the connection but keeps screens subscribed, for while the app is locked. */
+  pause() { source?.close(); source = undefined; },
+  /** Reconnects and brings every open screen up to date. */
+  resume() { this.start(); for (const fn of listeners) fn('all'); },
   stop() { source?.close(); source = undefined; listeners.clear(); },
   /** Runs fn when one of the topics changes. Returns the unsubscribe function. */
   on(topics, fn) {

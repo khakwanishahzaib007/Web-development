@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { appointments } from './repositories/appointments.js';
+import { audit } from './repositories/audit.js';
 import { billing } from './repositories/billing.js';
 import { patients } from './repositories/patients.js';
 import { staff } from './repositories/staff.js';
 import { visits } from './repositories/visits.js';
+import { sealRow } from './sealed.js';
 
 /**
  * A database handle bound to one clinic. It supplies :clinicId itself and
@@ -16,15 +18,18 @@ export function tenantDb(db, clinicId) {
     if (!sql.includes(':clinicId')) throw new Error(`Query is not scoped to a clinic: ${sql}`);
     return db[method](sql, { ...params, clinicId });
   };
-  const all = scoped('all');
-  const get = scoped('get');
+  const open = (row) => row && Object.fromEntries(Object.entries(row).map(([k, v]) => [k, db.cipher.open(v, clinicId)]));
+  const readAll = scoped('all');
+  const readOne = scoped('get');
+  const all = (sql, params) => readAll(sql, params).then((rows) => rows.map(open));
+  const get = (sql, params) => readOne(sql, params).then(open);
   const run = scoped('run');
   return {
     clinicId, all, get, run,
     tx: db.tx,
     /** Table and column names come from code, never from a request. */
     async insert(table, row) {
-      const record = { id: randomUUID(), ...row };
+      const record = sealRow(db.cipher, table, { id: randomUUID(), ...row }, clinicId);
       const columns = Object.keys(record);
       await run(
         `INSERT INTO ${table} (clinic_id, ${columns.join(', ')}) VALUES (:clinicId, ${columns.map((c) => `:${c}`).join(', ')})`,
@@ -34,7 +39,7 @@ export function tenantDb(db, clinicId) {
     },
     async update(table, id, changes) {
       const set = Object.keys(changes).map((c) => `${c} = :${c}`).join(', ');
-      return run(`UPDATE ${table} SET ${set} WHERE clinic_id = :clinicId AND id = :rowId`, { ...changes, rowId: id });
+      return run(`UPDATE ${table} SET ${set} WHERE clinic_id = :clinicId AND id = :rowId`, { ...sealRow(db.cipher, table, changes, clinicId), rowId: id });
     },
   };
 }
@@ -50,5 +55,8 @@ export function createStore(db, clinicId) {
     visits: visits(t),
     billing: billing(t),
     staff: staff(t),
+    audit: audit(t, db.cipher),
+    sign: db.cipher.sign,
+    verify: db.cipher.verify,
   };
 }

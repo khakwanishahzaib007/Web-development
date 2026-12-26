@@ -13,16 +13,20 @@ import Database from 'better-sqlite3';
  *   exec(sql)         -> run a multi-statement script
  *   tx(fn)            -> run fn in a transaction; calls made inside fn join it
  *   check()           -> array of integrity problems, empty when healthy
+ *   compact()         -> rewrite storage so replaced values are really gone
+ *   copyTo(file)      -> consistent copy while in use (pg: use pg_dump instead)
+ *   cipher            -> see cipher.js; tenantDb encrypts with it
  *   close()
  *
  * Parameters are named (`:clinicId`). A pg adapter rewrites them to $1..$n.
  */
-export function openSqlite(file) {
+export function openSqlite(file, { cipher }) {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
   const raw = new Database(file);
   raw.pragma('journal_mode = WAL');
   raw.pragma('foreign_keys = ON');
   raw.pragma('busy_timeout = 5000');
+  raw.pragma('secure_delete = ON'); // overwrite replaced and deleted content
 
   const statements = new Map();
   const prepare = (sql) => {
@@ -41,6 +45,7 @@ export function openSqlite(file) {
   };
 
   const db = {
+    cipher,
     async all(sql, params = {}) {
       await turn();
       return prepare(sql).all(params);
@@ -80,6 +85,15 @@ export function openSqlite(file) {
       const problems = raw.pragma('quick_check').map((r) => r.quick_check).filter((r) => r !== 'ok');
       const orphans = raw.pragma('foreign_key_check');
       return [...problems, ...orphans.map((o) => `${o.table} row ${o.rowid} references a missing ${o.parent}`)];
+    },
+    async compact() {
+      await turn();
+      raw.exec('VACUUM');
+      raw.pragma('wal_checkpoint(TRUNCATE)');
+    },
+    async copyTo(target) {
+      await turn();
+      await raw.backup(target);
     },
     async close() {
       raw.close();

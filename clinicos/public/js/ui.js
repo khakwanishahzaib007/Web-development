@@ -91,7 +91,7 @@ export function toast(message, { error = false } = {}) {
   region.append(item);
   setTimeout(() => { item.remove(); if (!region.children.length) region.hidePopover(); }, error ? 7000 : 4000);
 }
-export const report = (error) => { if (error.status !== 401) toast(error.message, { error: true }); };
+export const report = (error) => { if (error.status !== 401 && error.code !== 'two_factor_required') toast(error.message, { error: true }); };
 
 /** Opens a menu under its button. Items: { label, onSelect, danger }. */
 export function openMenu(anchor, items) {

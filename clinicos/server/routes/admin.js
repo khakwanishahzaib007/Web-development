@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { allow } from '../auth.js';
 import { conflict, notFound } from '../lib/errors.js';
 import { cents, loginEmail, parse, personName, text, time, z } from '../lib/validate.js';
-import { inviteStaff, linkFor, setActive, updateStaff } from '../services/accounts.js';
+import { changedFields } from './patients.js';
+import { clearTwoFactor, inviteStaff, linkFor, setActive, updateStaff } from '../services/accounts.js';
 
 const validTimezone = (v) => { try { new Intl.DateTimeFormat('en', { timeZone: v }); return true; } catch { return false; } };
 /** Amounts are stored in hundredths, so three-decimal currencies (KWD, BHD) cannot be held exactly. */
@@ -41,6 +42,13 @@ const serviceInput = z.object({
 });
 const activeInput = z.object({ active: z.boolean() });
 
+const AUDIT_PAGE = 50;
+const blank = (schema) => z.preprocess((v) => v || undefined, schema.optional());
+const auditQuery = z.object({
+  actor: blank(z.string().max(64)), patient: blank(z.string().max(64)), before: blank(z.coerce.number().int().positive()),
+  group: blank(z.enum(['patient', 'visit', 'appointment', 'invoice', 'account', 'staff', 'service', 'clinic'])),
+});
+
 /** Owner-only: staff, services and clinic details. */
 export function adminRoutes({ db, events }) {
   const router = Router();
@@ -50,43 +58,75 @@ export function adminRoutes({ db, events }) {
 
   router.get('/staff', async (req, res) => res.json({ staff: (await req.store.staff.list()).map(present) }));
   router.post('/staff', async (req, res) => {
-    const { user, link } = await inviteStaff(db, req.store, parse(staffInput, req.body));
+    const input = parse(staffInput, req.body);
+    const { user, link } = await req.recorded('staff.invite', () => inviteStaff(db, req.store, input), () => ({ subject: input.full_name, detail: input.role }));
     changed(req);
     res.status(201).json({ user: present(user), link });
   });
   router.put('/staff/:id', async (req, res) => {
-    const user = await updateStaff(db, req.store, req.clinic, req.params.id, parse(staffInput, req.body));
+    const input = parse(staffInput, req.body);
+    const before = await req.store.staff.findAny(req.params.id);
+    const user = await req.recorded('staff.update', () => updateStaff(db, req.store, req.clinic, req.params.id, input), (saved) => ({ subject: saved.full_name, detail: changedFields(before, input) }));
     changed(req);
     res.json(present(user));
   });
   router.post('/staff/:id/active', async (req, res) => {
-    const user = await setActive(req.store, req.clinic, req.user, req.params.id, parse(activeInput, req.body).active);
+    const { active } = parse(activeInput, req.body);
+    const user = await req.recorded(active ? 'staff.reactivate' : 'staff.deactivate', () => setActive(req.store, req.clinic, req.user, req.params.id, active), (saved) => ({ subject: saved.full_name }));
     changed(req);
     res.json(present(user));
   });
-  router.post('/staff/:id/link', async (req, res) => res.json(await linkFor(req.store, req.params.id)));
+  router.post('/staff/:id/link', async (req, res) => {
+    res.json(await req.recorded('staff.link', () => linkFor(req.store, req.params.id), async () => ({ subject: (await req.store.staff.findAny(req.params.id)).full_name })));
+  });
+  router.post('/staff/:id/clear-two-factor', async (req, res) => {
+    res.json(present(await req.recorded('staff.two_factor_cleared', () => clearTwoFactor(req.store, req.user, req.params.id), (saved) => ({ subject: saved.full_name }))));
+  });
+  router.get('/security', async (req, res) => res.json({ require_two_factor: Boolean(req.clinic.require_two_factor) }));
+  router.put('/security', async (req, res) => {
+    const { require_two_factor: on } = parse(z.object({ require_two_factor: z.boolean() }), req.body);
+    if (on && !req.user.two_factor) throw conflict('Turn on two-factor sign-in for yourself first.');
+    await req.recorded('clinic.two_factor_policy', () => req.store.staff.requireTwoFactor(on ? 1 : 0), () => ({ detail: on ? 'Required' : 'Optional' }));
+    changed(req);
+    res.json({ require_two_factor: on });
+  });
+  router.get('/audit', async (req, res) => {
+    const q = parse(auditQuery, req.query);
+    const rows = await req.store.audit.list({ actorId: q.actor, patientId: q.patient, group: q.group, before: q.before, limit: AUDIT_PAGE + 1 });
+    res.json({ entries: rows.slice(0, AUDIT_PAGE), more: rows.length > AUDIT_PAGE });
+  });
+  router.get('/audit/verify', async (req, res) => res.json(await req.store.audit.verify()));
 
   const serviceFields = async (req) => {
     const input = parse(serviceInput, req.body);
     if (input.doctor_id && !(await req.store.staff.doctors()).some((d) => d.id === input.doctor_id)) throw notFound('Doctor');
     return { ...input, bookable: input.bookable ? 1 : 0 };
   };
+  const findService = async (req) => {
+    const service = (await req.store.staff.allServices()).find((s) => s.id === req.params.id);
+    if (!service) throw notFound('Service');
+    return service;
+  };
   router.get('/services', async (req, res) => {
     res.json({ services: await req.store.staff.allServices(), doctors: await req.store.staff.doctors() });
   });
   router.post('/services', async (req, res) => {
-    await req.store.staff.createService(await serviceFields(req));
+    const fields = await serviceFields(req);
+    await req.recorded('service.create', () => req.store.staff.createService(fields), () => ({ subject: fields.name }));
     changed(req);
     res.status(201).json({ ok: true });
   });
   router.put('/services/:id', async (req, res) => {
-    if (!(await req.store.staff.updateService(req.params.id, await serviceFields(req)))) throw notFound('Service');
+    const before = await findService(req);
+    const fields = await serviceFields(req);
+    await req.recorded('service.update', () => req.store.staff.updateService(before.id, fields), () => ({ subject: fields.name, detail: changedFields(before, fields) }));
     changed(req);
     res.json({ ok: true });
   });
   router.post('/services/:id/active', async (req, res) => {
     const { active } = parse(activeInput, req.body);
-    if (!(await req.store.staff.updateService(req.params.id, { active: active ? 1 : 0 }))) throw notFound('Service');
+    const service = await findService(req);
+    await req.recorded(active ? 'service.restore' : 'service.retire', () => req.store.staff.updateService(service.id, { active: active ? 1 : 0 }), () => ({ subject: service.name }));
     changed(req);
     res.json({ ok: true });
   });
@@ -97,12 +137,12 @@ export function adminRoutes({ db, events }) {
   });
   router.put('/clinic', async (req, res) => {
     const input = parse(clinicInput, req.body);
-    await req.store.tx(async () => {
+    await req.recorded('clinic.update', async () => {
       if (input.currency !== req.clinic.currency && (await req.store.billing.any())) {
         throw conflict('The currency cannot change once invoices exist, because their amounts would no longer be true.');
       }
       await req.store.staff.updateClinic(input);
-    });
+    }, () => ({ detail: changedFields(req.clinic, input) }));
     changed(req);
     res.json({ ok: true });
   });

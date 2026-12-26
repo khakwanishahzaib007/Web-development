@@ -52,6 +52,7 @@ export function publicBookingRoutes({ db, events, bookingLimit }) {
       const patientId = match?.id ?? await req.store.patients.create({
         full_name: input.full_name, phone: input.phone, email: input.email, source: 'online',
       });
+      await req.store.audit.add({ actor_name: 'Online booking', ip: req.ip, action: 'appointment.book', patient_id: patientId, detail: `${input.date} ${input.time}` });
       await bookAppointment(req.store, req.clinic, {
         patientId, doctorId: input.doctor_id, serviceId: input.service_id, date: input.date, time: input.time, reason: input.reason, source: 'online',
       });

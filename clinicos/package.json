@@ -11,6 +11,8 @@
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
     "db:reset": "node db/reset.js",
+    "backup": "node db/backup-cli.js backup",
+    "restore": "node db/backup-cli.js restore",
     "reset-link": "node db/reset-link.js",
     "test": "node --test tests/*.test.js"
   },
@@ -21,6 +23,7 @@
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
+    "qrcode": "^1.5.4",
     "zod": "^4.6.7"
   }
 }

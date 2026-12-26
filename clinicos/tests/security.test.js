@@ -71,7 +71,7 @@ test('sessions: anonymous, forged, tampered and deactivated users are refused', 
   const withToken = (token) => fetch(`${app.origin}/api/patients`, { headers: { cookie: `clinicos_session=${token}` } });
   assert.equal((await withToken(jwt.sign({ clinic: owner.clinic_id }, 'other-secret', { subject: owner.id }))).status, 401);
   // Validly signed, but pairing a user with someone else's clinic.
-  assert.equal((await withToken(jwt.sign({ clinic: rival.clinicId }, 'x'.repeat(40), { subject: owner.id }))).status, 401);
+  assert.equal((await withToken(jwt.sign({ clinic: rival.clinicId, version: 1 }, 'x'.repeat(40), { subject: owner.id, audience: 'session' }))).status, 401);
 
   const dentist = await app.dentist();
   await app.db.run('UPDATE users SET active = 0 WHERE email = :e', { e: 'fischer@demo.clinic' });

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { allow } from '../auth.js';
 import { HttpError, notFound } from '../lib/errors.js';
+import { changedFields } from './patients.js';
 import { optionalDate, parse, text, z } from '../lib/validate.js';
 
 const visitInput = z.object({
@@ -16,13 +17,17 @@ export function visitRoutes({ events }) {
   router.get('/:id', allow('clinical:read'), async (req, res) => {
     const visit = await req.store.visits.find(req.params.id);
     if (!visit) throw notFound('Visit');
+    await req.viewed('visit.view', { patient_id: visit.patient_id, subject: visit.visit_date });
     res.json({ visit, patient: await req.store.patients.find(visit.patient_id) });
   });
   router.put('/:id', allow('clinical:write'), async (req, res) => {
     const visit = await req.store.visits.find(req.params.id);
     if (!visit) throw notFound('Visit');
     if (visit.doctor_id !== req.user.id) throw new HttpError(403, `Only ${visit.doctor_name} can edit this visit.`);
-    await req.store.visits.save(visit.id, parse(visitInput, req.body));
+    const input = parse(visitInput, req.body);
+    const plain = ({ drug, dose, frequency, duration, instructions }) => ({ drug, dose, frequency, duration, instructions });
+    const detail = changedFields({ ...visit, prescriptions: visit.prescriptions.map(plain) }, { ...input, prescriptions: input.prescriptions.map(plain) });
+    await req.recorded('visit.update', () => req.store.visits.save(visit.id, input), () => detail && { patient_id: visit.patient_id, subject: visit.visit_date, detail });
     events.publish(req.clinic.id, 'visits');
     res.json(await req.store.visits.find(visit.id));
   });

@@ -1,12 +1,10 @@
 import { Router } from 'express';
-import { findUserByEmail } from '../../db/directory.js';
 import { DEMO_PASSWORD, DEMO_SLUG, demoAccounts } from '../../db/seed.js';
-import { createStore } from '../../db/tenant.js';
-import { permissionsFor } from '../auth.js';
+import { needsSetup, permissionsFor } from '../auth.js';
 import { HttpError } from '../lib/errors.js';
-import { hashPassword, verifyPassword } from '../lib/passwords.js';
 import { loginEmail, newPassword, parse, personName, text, z } from '../lib/validate.js';
 import { changeOwnPassword, readLink, redeemLink, registerClinic } from '../services/accounts.js';
+import { checkCode, checkPassword, completeSignIn, confirmTwoFactor, startTwoFactor, stopTwoFactor } from '../services/signin.js';
 import { clinicBasics } from './admin.js';
 
 const credentials = z.object({
@@ -22,35 +20,59 @@ const signup = z.object({
 });
 const token = z.string({ error: 'This link is incomplete.' }).min(20, 'This link is incomplete.').max(100, 'This link is not valid.');
 const passwordChange = z.object({ current: z.string({ error: 'Enter your current password.' }).min(1, 'Enter your current password.').max(200), password: newPassword });
+const ownPassword = z.object({ password: z.string({ error: 'Enter your password.' }).min(1, 'Enter your password.').max(200) });
+const code = z.string({ error: 'Enter the code.' }).trim().min(6, 'Enter the code.').max(30, 'That code is too long.');
 const STARTING_HOURS = { work_start: '09:00', work_end: '17:00', work_days: '1,2,3,4,5' };
 
 const session = (user, clinic) => ({
-  user: { id: user.id, full_name: user.full_name, email: user.email, role: user.role, specialty: user.specialty },
+  user: { id: user.id, full_name: user.full_name, email: user.email, role: user.role, specialty: user.specialty, two_factor: Boolean(user.two_factor) },
   clinic: { name: clinic.name, slug: clinic.slug, timezone: clinic.timezone, currency: clinic.currency, address: clinic.address, phone: clinic.phone },
   permissions: permissionsFor(user),
+  setup_required: needsSetup(user, clinic), // two-factor must be set up before anything else opens
 });
 
 export function authRoutes({ db, auth, config, loginLimit, signupLimit }) {
   const router = Router();
-  // Compared against when the email is unknown, so timing does not reveal who has an account.
-  const decoy = hashPassword('not a real account');
   const enter = async (res, store, user, status = 200) => {
     auth.startSession(res, user);
     res.status(status).json(session(user, await store.staff.clinic()));
   };
 
+  /** After a correct password: a session, or a ticket for the code step. */
+  const proceed = async (req, res, store, user) => {
+    if (user.two_factor) return res.json({ needs_code: true, ticket: auth.issueTicket(user) });
+    await completeSignIn(store, user, req.ip);
+    return enter(res, store, user);
+  };
+
   router.post('/login', loginLimit, async (req, res) => {
-    const { email, password } = parse(credentials, req.body);
-    const account = await findUserByEmail(db, email);
-    const valid = await verifyPassword(password, account?.password_hash ?? (await decoy));
-    if (!account || !valid || !account.active) throw new HttpError(401, 'That email and password do not match.');
-    const store = createStore(db, account.clinic_id);
-    await enter(res, store, await store.staff.find(account.id));
+    const { store, user } = await checkPassword(db, parse(credentials, req.body), req.ip);
+    await proceed(req, res, store, user);
+  });
+  router.post('/code', loginLimit, async (req, res) => {
+    const input = parse(z.object({ ticket: z.string().max(2000), code }), req.body);
+    const found = await auth.readTicket(input.ticket);
+    if (!found) throw new HttpError(410, 'That took too long. Enter your password again.');
+    await checkCode(found.store, found.user, input.code, req.ip);
+    await completeSignIn(found.store, found.user, req.ip);
+    await enter(res, found.store, found.user);
+  });
+  router.post('/two-factor/start', loginLimit, auth.requireUser, async (req, res) => {
+    res.json(await startTwoFactor(req.store, req.user, parse(ownPassword, req.body).password));
+  });
+  router.post('/two-factor/confirm', loginLimit, auth.requireUser, async (req, res) => {
+    const { user, codes } = await confirmTwoFactor(req.store, req.user, parse(z.object({ code }), req.body).code, req.ip);
+    auth.startSession(res, user);
+    res.json({ recovery_codes: codes });
+  });
+  router.post('/two-factor/stop', loginLimit, auth.requireUser, async (req, res) => {
+    const user = await stopTwoFactor(req.store, req.user, req.clinic, parse(ownPassword, req.body).password, req.ip);
+    await enter(res, req.store, user);
   });
   router.post('/signup', signupLimit, async (req, res) => {
     if (!config.signupsOpen) throw new HttpError(403, 'New clinics cannot register here at the moment.');
     const { practises, specialty, ...input } = parse(signup, req.body);
-    const { store, user } = await registerClinic(db, { ...input, ...(practises ? { practises: 1, specialty, ...STARTING_HOURS } : {}) });
+    const { store, user } = await registerClinic(db, { ...input, ...(practises ? { practises: 1, specialty, ...STARTING_HOURS } : {}) }, req.ip);
     await enter(res, store, user, 201);
   });
   // The token travels in the body, so it stays out of access logs.
@@ -60,11 +82,11 @@ export function authRoutes({ db, auth, config, loginLimit, signupLimit }) {
   });
   router.post('/link', loginLimit, async (req, res) => {
     const input = parse(z.object({ token, password: newPassword }), req.body);
-    const { store, user } = await redeemLink(db, input.token, input.password);
-    await enter(res, store, user);
+    const { store, user } = await redeemLink(db, input.token, input.password, req.ip);
+    await proceed(req, res, store, user); // a reset link alone does not get past two-factor
   });
   router.post('/password', loginLimit, auth.requireUser, async (req, res) => {
-    const user = await changeOwnPassword(req.store, req.user, parse(passwordChange, req.body));
+    const user = await changeOwnPassword(req.store, req.user, parse(passwordChange, req.body), req.ip);
     await enter(res, req.store, user);
   });
   // What the sign-in page may offer: registration, and the demo accounts where they exist.
@@ -74,7 +96,12 @@ export function authRoutes({ db, auth, config, loginLimit, signupLimit }) {
       demo: config.seedDemo ? { accounts: demoAccounts(), password: DEMO_PASSWORD, booking_path: `/book/${DEMO_SLUG}` } : null,
     });
   });
-  router.post('/logout', (_req, res) => { auth.endSession(res); res.status(204).end(); });
+  router.post('/logout', async (req, res) => {
+    // Signing out always works, including with a session that has already ended.
+    await auth.requireUser(req, res, () => {}).then(() => req.recorded('account.sign_out', async () => {}), (error) => { if (error.status !== 401) throw error; });
+    auth.endSession(res);
+    res.status(204).end();
+  });
   router.get('/me', auth.requireUser, (req, res) => res.json(session(req.user, req.clinic)));
   return router;
 }
