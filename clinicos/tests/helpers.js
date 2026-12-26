@@ -6,11 +6,11 @@ import { createStore } from '../db/tenant.js';
 import { createApp } from '../server/app.js';
 import { hashPassword } from '../server/lib/passwords.js';
 
-export async function startApp({ rateLimits = false } = {}) {
+export async function startApp({ rateLimits = false, signupsOpen = true } = {}) {
   const db = openSqlite(':memory:');
   await migrate(db);
   await seedDemo(db, { timezone: 'America/New_York' });
-  const { app, events } = createApp({ db, config: { jwtSecret: 'x'.repeat(40), cookieSecure: false, trustProxy: 0, rateLimits } });
+  const { app, events } = createApp({ db, config: { jwtSecret: 'x'.repeat(40), cookieSecure: false, trustProxy: 0, rateLimits, signupsOpen, seedDemo: true } });
   const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
   const origin = `http://localhost:${server.address().port}`;
 

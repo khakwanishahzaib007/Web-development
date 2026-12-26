@@ -17,7 +17,7 @@ async function call(method, path, body) {
   if (res.status === 204) return null;
   const data = await res.json().catch(() => null);
   if (res.ok && data) return data;
-  if (res.status === 401 && !path.startsWith('/auth/')) onSignedOut();
+  if (res.status === 401 && (!path.startsWith('/auth/') || path === '/auth/password')) onSignedOut();
   throw new ApiError(data?.error?.message ?? 'Something went wrong. Try again.', res.status, data?.error?.fields);
 }
 const query = (params) => {

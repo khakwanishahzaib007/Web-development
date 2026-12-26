@@ -24,9 +24,12 @@ export async function dailyAnalytics(store, date, now = new Date()) {
   const noShows = booked.filter((a) => a.status === 'no_show').length;
   const due = noShows + booked.filter((a) => arrived.includes(a)).length;
 
-  const doctors = (await store.staff.doctors()).map((doctor) => {
+  const doctors = (await store.staff.list())
+    // Someone who has since left still belongs in the figures for days they worked.
+    .filter((d) => (d.practises && d.active) || appointments.some((a) => a.doctor_id === d.id) || payments.some((p) => p.doctor_id === d.id))
+    .map((doctor) => {
     const own = appointments.filter((a) => a.doctor_id === doctor.id);
-    const onShift = doctor.work_days.split(',').includes(String(weekday(date)));
+    const onShift = doctor.work_days && doctor.work_days.split(',').includes(String(weekday(date)));
     const shift = onShift ? toMinutes(doctor.work_end) - toMinutes(doctor.work_start) : 0;
     const consulting = mergedMinutes(own.filter((a) => a.consult_started_at).map((a) => [
       Date.parse(a.consult_started_at), a.completed_at ? Date.parse(a.completed_at) : now.getTime(),

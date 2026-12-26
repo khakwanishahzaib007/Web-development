@@ -7,6 +7,14 @@ import { randomUUID } from 'node:crypto';
 export const findUserByEmail = (db, email) =>
   db.get('SELECT id, clinic_id, password_hash, active FROM users WHERE email = :email', { email: email.trim().toLowerCase() });
 
+/** The person a one-time link belongs to, unless it has expired or they were deactivated. */
+export const findLink = (db, tokenHash, now) => db.get(
+  `SELECT l.user_id, l.clinic_id, u.full_name, u.email, u.activated_at, c.name AS clinic_name
+   FROM user_links l
+   JOIN users u ON u.clinic_id = l.clinic_id AND u.id = l.user_id
+   JOIN clinics c ON c.id = l.clinic_id
+   WHERE l.token_hash = :tokenHash AND l.expires_at > :now AND u.active = 1`, { tokenHash, now });
+
 export const findClinicBySlug = (db, slug) => db.get('SELECT * FROM clinics WHERE slug = :slug', { slug });
 
 export const findDemoClinic = (db) => db.get('SELECT * FROM clinics WHERE is_demo = 1');

@@ -13,19 +13,21 @@ const PERMISSIONS = {
   'patients:read': ['owner', 'doctor', 'receptionist'],
   'patients:write': ['owner', 'doctor', 'receptionist'],
   'clinical:read': ['owner', 'doctor'],
-  'clinical:write': ['doctor'],
+  'clinical:write': [], // anyone who practises, see can()
   'billing:read': ['owner', 'receptionist'],
   'billing:write': ['owner', 'receptionist'],
   'analytics:read': ['owner'],
+  'clinic:manage': ['owner'],
 };
-export const can = (user, permission) => PERMISSIONS[permission].includes(user.role);
+export const can = (user, permission) =>
+  (permission === 'clinical:write' ? Boolean(user.practises) : PERMISSIONS[permission].includes(user.role));
 export const permissionsFor = (user) => Object.keys(PERMISSIONS).filter((p) => can(user, p));
 
 export function createAuth({ db, config }) {
   const cookieOptions = { httpOnly: true, sameSite: 'lax', secure: config.cookieSecure, path: '/' };
   return {
     startSession(res, user) {
-      const token = jwt.sign({ clinic: user.clinic_id }, config.jwtSecret, { subject: user.id, expiresIn: TTL_SECONDS, algorithm: 'HS256' });
+      const token = jwt.sign({ clinic: user.clinic_id, version: user.session_version }, config.jwtSecret, { subject: user.id, expiresIn: TTL_SECONDS, algorithm: 'HS256' });
       res.cookie(COOKIE, token, { ...cookieOptions, maxAge: TTL_SECONDS * 1000 });
     },
     endSession: (res) => res.clearCookie(COOKIE, cookieOptions),
@@ -45,7 +47,7 @@ export function createAuth({ db, config }) {
       }
       const store = createStore(db, claims.clinic);
       const user = await store.staff.find(claims.sub);
-      if (!user) throw signedOut;
+      if (!user || user.session_version !== claims.version) throw signedOut;
       req.user = user;
       req.store = store;
       req.clinic = await store.staff.clinic();

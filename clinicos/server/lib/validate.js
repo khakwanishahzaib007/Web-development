@@ -27,5 +27,8 @@ export const fullName = z.string({ error: 'Enter a full name.' }).trim().min(2, 
 export const phone = z.string({ error: 'Enter a phone number.' }).trim().max(30, 'Enter a valid phone number.')
   .regex(/^[+()\d\s.-]+$/, 'Enter a valid phone number.')
   .refine((v) => { const n = v.replace(/\D/g, '').length; return n >= 7 && n <= 15; }, 'Enter a valid phone number.');
+export const personName = z.string({ error: 'Enter a full name.' }).trim().min(2, 'Enter a full name.').max(120, 'That name is too long.');
+export const loginEmail = z.string({ error: 'Enter an email address.' }).trim().toLowerCase().pipe(z.email('Enter a valid email address.').max(200));
+export const newPassword = z.string({ error: 'Choose a password.' }).min(10, 'Use at least 10 characters.').max(200, 'Use at most 200 characters.');
 export const email = z.preprocess(blankToNull, z.email('Enter a valid email address.').max(200).nullish().transform((v) => v ?? null));
 export { z };

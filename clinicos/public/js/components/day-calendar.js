@@ -26,10 +26,13 @@ export function layoutLanes(appointments) {
 }
 
 /** One column per doctor. Clicking an empty stretch starts a booking there. */
-export function dayCalendar({ doctors, appointments, nowTime, onPick, onOpen }) {
+export function dayCalendar({ doctors: current, appointments, nowTime, onPick, onOpen }) {
+  // Someone who has left keeps a column on days they had appointments.
+  const left = new Map(appointments.filter((a) => !current.some((d) => d.id === a.doctor_id)).map((a) => [a.doctor_id, { id: a.doctor_id, full_name: a.doctor_name, left: true }]));
+  const doctors = [...current, ...left.values()];
   const shown = appointments.filter((a) => a.status !== 'cancelled');
-  const starts = [...doctors.map((d) => toMinutes(d.work_start)), ...shown.map((a) => toMinutes(a.start_time))];
-  const ends = [...doctors.map((d) => toMinutes(d.work_end)), ...shown.map((a) => toMinutes(a.start_time) + a.duration_min)];
+  const starts = [...current.map((d) => toMinutes(d.work_start)), ...shown.map((a) => toMinutes(a.start_time))];
+  const ends = [...current.map((d) => toMinutes(d.work_end)), ...shown.map((a) => toMinutes(a.start_time) + a.duration_min)];
   const from = Math.floor(Math.min(...starts) / 60) * 60;
   const to = Math.min(1440, Math.ceil(Math.max(...ends) / 60) * 60);
   const y = (min) => `${(min - from) * PX_PER_MIN}px`;
@@ -38,7 +41,7 @@ export function dayCalendar({ doctors, appointments, nowTime, onPick, onOpen }) 
   const column = (doctor) => {
     const own = shown.filter((a) => a.doctor_id === doctor.id);
     return h('div', { class: 'cal-col', onClick: (event) => {
-      if (event.target.closest('button')) return;
+      if (doctor.left || event.target.closest('button')) return;
       const offset = event.clientY - event.currentTarget.getBoundingClientRect().top;
       onPick({ doctorId: doctor.id, time: toTime(Math.min(1425, from + Math.floor(offset / PX_PER_MIN / 15) * 15)) });
     } }, layoutLanes(own).map(({ a, start, end, lane, lanes }) => h('button', {

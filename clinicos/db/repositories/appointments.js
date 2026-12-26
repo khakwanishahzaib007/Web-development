@@ -37,6 +37,13 @@ export const appointments = (t) => ({
     `SELECT start_time, duration_min FROM appointments
      WHERE clinic_id = :clinicId AND doctor_id = :doctorId AND appt_date = :date
        AND source <> 'walk_in' AND status NOT IN ('cancelled', 'no_show')`, { doctorId, date }),
+  /** Work still ahead of a doctor from the given day on. */
+  async openForDoctor(doctorId, fromDate) {
+    const row = await t.get(
+      `SELECT COUNT(*) AS n FROM appointments WHERE clinic_id = :clinicId AND doctor_id = :doctorId AND appt_date >= :fromDate
+         AND status IN ('scheduled', 'checked_in', 'in_consultation')`, { doctorId, fromDate });
+    return Number(row.n);
+  },
   async nextToken(date) {
     const row = await t.get(
       'SELECT COALESCE(MAX(token), 0) + 1 AS next FROM appointments WHERE clinic_id = :clinicId AND appt_date = :date', { date });

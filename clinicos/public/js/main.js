@@ -4,12 +4,13 @@ import { h, icon, replace } from './dom.js';
 import { setCurrency } from './format.js';
 import { go, match, route, startRouter } from './router.js';
 import { can, clinic, live, me, state } from './state.js';
-import { empty, openMenu, report, toast } from './ui.js';
+import { empty, field, input, openForm, openMenu, report, toast } from './ui.js';
 import { analyticsView } from './views/analytics.js';
 import { billingView, invoiceView } from './views/billing.js';
-import { loginView } from './views/login.js';
+import { joinView, loginView, signupView } from './views/login.js';
 import { patientView } from './views/patient.js';
 import { patientsView } from './views/patients.js';
+import { settingsView } from './views/settings.js';
 import { todayView } from './views/today.js';
 import { visitView } from './views/visit.js';
 
@@ -19,6 +20,7 @@ const NAV = [
   { path: '/patients', label: 'Patients', icon: 'patients', key: 'p', permission: 'patients:read' },
   { path: '/billing', label: 'Billing', icon: 'billing', key: 'b', permission: 'billing:read' },
   { path: '/analytics', label: 'Performance', icon: 'analytics', key: 'a', permission: 'analytics:read' },
+  { path: '/settings', label: 'Settings', icon: 'settings', key: 's', permission: 'clinic:manage' },
 ];
 const guarded = (permission, view) => Object.assign(view, { permission });
 route('/today', guarded('queue:read', todayView));
@@ -28,6 +30,9 @@ route('/visits/:id', guarded('clinical:read', visitView));
 route('/billing', guarded('billing:read', billingView));
 route('/billing/:id', guarded('billing:read', invoiceView));
 route('/analytics', guarded('analytics:read', analyticsView));
+
+route('/settings', guarded('clinic:manage', settingsView));
+route('/settings/:tab', guarded('clinic:manage', settingsView));
 
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* not remembered */ } } };
 let screen = null;
@@ -58,6 +63,17 @@ async function copyBookingLink() {
   const link = `${location.origin}/book/${clinic().slug}`;
   try { await navigator.clipboard.writeText(link); toast('Booking link copied.'); } catch { toast(`Your booking link is ${link}`); }
 }
+function changePassword() {
+  openForm({
+    title: 'Change password', submit: 'Change password',
+    body: h('div', { class: 'stack' }, field('Current password', input('current', { type: 'password', autocomplete: 'current-password', autofocus: true })),
+      field('New password', input('password', { type: 'password', autocomplete: 'new-password' }), { hint: 'At least 10 characters.' })),
+    async onSubmit(form) {
+      await api.post('/auth/password', { current: form.elements.current.value, password: form.elements.password.value });
+      toast('Password changed. Other devices are signed out.');
+    },
+  });
+}
 async function signOut() {
   try { await api.post('/auth/logout'); } catch (error) { report(error); return; }
   showLogin();
@@ -74,14 +90,14 @@ function drawShell() {
         h('button', { type: 'button', title: 'Copy booking link', onClick: copyBookingLink }, icon('link'), h('span', { class: 'label' }, 'Copy booking link')),
         h('button', { type: 'button', class: 'collapse', title: 'Collapse sidebar (shortcut: [)', onClick: toggleSidebar }, icon('sidebar'), h('span', { class: 'label' }, 'Collapse sidebar')),
         h('button', { type: 'button', class: 'account', title: me().full_name, 'aria-haspopup': 'menu', onClick: (e) => openMenu(e.currentTarget, [
-          { label: 'Keyboard shortcuts', onSelect: showShortcuts }, { label: 'Switch light or dark', onSelect: toggleTheme }, { label: 'Sign out', onSelect: signOut }]) },
+          { label: 'Keyboard shortcuts', onSelect: showShortcuts }, { label: 'Switch light or dark', onSelect: toggleTheme }, { label: 'Change password', onSelect: changePassword }, { label: 'Sign out', onSelect: signOut }]) },
         h('span', { class: 'avatar', 'aria-hidden': 'true' }, me().full_name.replace(/^Dr\. /, '').split(' ').map((p) => p[0]).slice(0, 2).join('')),
         h('span', { class: 'label' }, h('strong', null, me().full_name), h('span', { class: 'small muted' }, role))))), main);
 }
 
 /* ---------- navigation ---------- */
 async function render() {
-  if (!state.session) return;
+  if (!state.session) { showLogin(); return; }
   const found = match(location.pathname);
   if (!found) { go('/today', { replaceState: true }); return; }
   screen?.destroy?.();
@@ -118,13 +134,16 @@ function showLogin() {
   delete app.dataset.sidebar;
   document.querySelectorAll('dialog').forEach((d) => d.close());
   document.title = 'Sign in | ClinicOS';
-  loginView(app, (session) => { enter(session); });
+  const signedOut = { '/signup': signupView, '/join': joinView }[location.pathname] ?? loginView;
+  signedOut(app, enter);
 }
 function enter(session) {
+  live.stop();
   state.session = session;
   setCurrency(session.clinic.currency);
   drawShell();
   live.start();
+  live.on(['settings'], forgetDirectory);
   render();
 }
 
@@ -150,5 +169,16 @@ addEventListener('keydown', (event) => {
 });
 
 whenSignedOut(() => { if (state.session) { showLogin(); toast('Your session ended. Sign in again.', { error: true }); } });
+/** After editing yourself or the clinic: names, permissions and currency may differ. */
+addEventListener('session-changed', async () => {
+  try {
+    state.session = await api.get('/auth/me');
+    setCurrency(state.session.clinic.currency);
+    drawShell();
+    render();
+  } catch (error) { report(error); }
+});
 startRouter(render);
-api.get('/auth/me').then(enter, (error) => { showLogin(); if (error.status !== 401) report(error); });
+// A join link is for whoever opens it, even on a computer where someone is signed in.
+if (location.pathname === '/join') showLogin();
+else api.get('/auth/me').then(enter, (error) => { showLogin(); if (error.status !== 401) report(error); });

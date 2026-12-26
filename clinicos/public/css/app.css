@@ -57,7 +57,7 @@ html { scroll-padding: 80px 0 110px; } /* keeps focused fields clear of the stic
 .segmented .choice input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 
 /* Tables */
-.table-wrap { overflow-x: auto; }
+.table-wrap { position: relative; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th { padding: 10px var(--s4); text-align: left; font-size: var(--text-sm); font-weight: 600; color: var(--ink-2); white-space: nowrap; border-bottom: 1px solid var(--line); }
 td { padding: 10px var(--s4); border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -272,3 +272,18 @@ kbd { display: inline-block; padding: 1px 8px; border: 1px solid var(--line-stro
   .print-page .rx-list { border-block: 1px solid #000; padding: 16px 0; }
   .signature { margin-top: 64px; padding-top: 6px; border-top: 1px solid #000; width: 260px; }
 }
+
+/* Settings and set-up */
+.tabs { display: flex; gap: var(--s5); margin-bottom: var(--s4); border-bottom: 1px solid var(--line); }
+.tabs a { padding: var(--s2) 0; margin-bottom: -1px; border-bottom: 3px solid transparent; color: var(--ink-2); font-weight: 600; text-decoration: none; }
+.tabs a:hover { color: var(--ink); }
+.tabs a[aria-current] { border-color: var(--brand); color: var(--brand); }
+.check { display: flex; align-items: center; gap: var(--s2); min-height: 40px; cursor: pointer; }
+.check input { width: 20px; height: 20px; margin: 0; accent-color: var(--brand); }
+.day-picks { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.day-picks .choice { flex: 1 0 56px; }
+.narrow-form { max-width: 720px; }
+.setup { max-width: 720px; padding: var(--s6); }
+.setup ul { margin-top: var(--s5); }
+.setup li { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s4) 0; border-top: 1px solid var(--line); }
+.setup li[data-done='true'] strong { color: var(--ink-2); text-decoration: line-through; }

@@ -31,6 +31,9 @@ export const billing = (t) => ({
        WHERE y.clinic_id = :clinicId AND y.invoice_id = :id ORDER BY y.created_at`, { id });
     return { ...invoice, items, payments };
   },
+  async any() {
+    return Boolean(await t.get('SELECT id FROM invoices WHERE clinic_id = :clinicId LIMIT 1'));
+  },
   async nextNumber() {
     const row = await t.get('SELECT COALESCE(MAX(number), 0) + 1 AS next FROM invoices WHERE clinic_id = :clinicId');
     return Number(row.next);

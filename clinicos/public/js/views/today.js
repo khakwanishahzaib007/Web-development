@@ -13,8 +13,22 @@ const GROUPS = [
 ];
 const waitLevel = (min) => (min >= 30 ? 'long' : min >= 15 ? 'medium' : 'short');
 
+/** What a new clinic still needs before anyone can be booked. */
+function setupPanel(doctors, services) {
+  const step = (done, title, text, href, action) => h('li', { data: { done: String(done) } }, h('div', null, h('strong', null, title), h('p', { class: 'muted' }, done ? 'Done' : text)),
+    !done && can('clinic:manage') && h('a', { class: 'btn', href }, action));
+  return h('section', { class: 'panel setup' }, h('h1', null, `Set up ${clinic().name}`),
+    h('p', { class: 'muted' }, can('clinic:manage') ? 'The queue and your booking page open once both of these are in place.' : 'The clinic’s owner needs to finish these before the queue opens.'),
+    h('ul', null, step(doctors.length > 0, 'Add who sees patients', 'Invite a doctor, or mark yourself as seeing patients.', '/settings/staff', 'Go to staff'),
+      step(services.length > 0, 'Add your services', 'What you offer, how long it takes and what it costs.', '/settings/services', 'Go to services')));
+}
+
 export async function todayView(root) {
-  const { doctors } = await loadDirectory();
+  const { doctors, services } = await loadDirectory();
+  if (!doctors.length || !services.length) {
+    replace(root, setupPanel(doctors, services));
+    return { title: 'Today', keys: { n() {}, w() {} } };
+  }
   let queue = [];
   let day = { date: null, today: null, appointments: [] };
   let calendarDate = null;

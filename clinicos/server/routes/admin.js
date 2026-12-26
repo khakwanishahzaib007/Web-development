@@ -1,0 +1,110 @@
+import { Router } from 'express';
+import { allow } from '../auth.js';
+import { conflict, notFound } from '../lib/errors.js';
+import { cents, loginEmail, parse, personName, text, time, z } from '../lib/validate.js';
+import { inviteStaff, linkFor, setActive, updateStaff } from '../services/accounts.js';
+
+const validTimezone = (v) => { try { new Intl.DateTimeFormat('en', { timeZone: v }); return true; } catch { return false; } };
+/** Amounts are stored in hundredths, so three-decimal currencies (KWD, BHD) cannot be held exactly. */
+const validCurrency = (v) => Intl.supportedValuesOf('currency').includes(v)
+  && new Intl.NumberFormat('en', { style: 'currency', currency: v }).resolvedOptions().maximumFractionDigits <= 2;
+export const clinicBasics = {
+  name: z.string({ error: 'Enter the clinic’s name.' }).trim().min(2, 'Enter the clinic’s name.').max(120, 'That name is too long.'),
+  timezone: z.string({ error: 'Choose a time zone.' }).max(60).refine(validTimezone, 'Choose a time zone from the list.'),
+  currency: z.string({ error: 'Choose a currency.' }).refine(validCurrency, 'Choose a currency from the list.'),
+};
+const clinicInput = z.object({ ...clinicBasics, phone: text(30), address: text(300) });
+
+const staffInput = z.object({
+  full_name: personName, email: loginEmail,
+  role: z.enum(['owner', 'doctor', 'receptionist'], 'Choose a role.'),
+  practises: z.boolean().default(false), specialty: text(80),
+  work_start: z.string().optional(), work_end: z.string().optional(),
+  work_days: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+}).transform((p, ctx) => {
+  const practises = p.role === 'doctor' || (p.role === 'owner' && p.practises);
+  const base = { full_name: p.full_name, email: p.email, role: p.role, practises: practises ? 1 : 0 };
+  // Hours are left alone when someone stops practising, so past days still add up.
+  if (!practises) return base;
+  const bad = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message });
+  if (!time.safeParse(p.work_start).success) bad('work_start', 'Enter a start time.');
+  else if (!time.safeParse(p.work_end).success) bad('work_end', 'Enter a finish time.');
+  else if (p.work_end <= p.work_start) bad('work_end', 'Finish must be later than start.');
+  if (!p.work_days?.length) bad('work_days', 'Choose at least one working day.');
+  return { ...base, specialty: p.specialty, work_start: p.work_start, work_end: p.work_end, work_days: [...new Set(p.work_days)].sort().join(',') };
+});
+const serviceInput = z.object({
+  name: z.string({ error: 'Name the service.' }).trim().min(2, 'Name the service.').max(120, 'That name is too long.'),
+  duration_min: z.number({ error: 'Enter a length in minutes.' }).int('Use whole minutes.').min(5, 'Use at least 5 minutes.').max(480, 'Use at most 480 minutes.'),
+  price_cents: cents, bookable: z.boolean().default(true),
+  doctor_id: z.preprocess((v) => v || null, z.string().max(64).nullable()),
+});
+const activeInput = z.object({ active: z.boolean() });
+
+/** Owner-only: staff, services and clinic details. */
+export function adminRoutes({ db, events }) {
+  const router = Router();
+  router.use(allow('clinic:manage'));
+  const changed = (req) => events.publish(req.clinic.id, 'settings');
+  const present = ({ session_version, clinic_id, ...user }) => user;
+
+  router.get('/staff', async (req, res) => res.json({ staff: (await req.store.staff.list()).map(present) }));
+  router.post('/staff', async (req, res) => {
+    const { user, link } = await inviteStaff(db, req.store, parse(staffInput, req.body));
+    changed(req);
+    res.status(201).json({ user: present(user), link });
+  });
+  router.put('/staff/:id', async (req, res) => {
+    const user = await updateStaff(db, req.store, req.clinic, req.params.id, parse(staffInput, req.body));
+    changed(req);
+    res.json(present(user));
+  });
+  router.post('/staff/:id/active', async (req, res) => {
+    const user = await setActive(req.store, req.clinic, req.user, req.params.id, parse(activeInput, req.body).active);
+    changed(req);
+    res.json(present(user));
+  });
+  router.post('/staff/:id/link', async (req, res) => res.json(await linkFor(req.store, req.params.id)));
+
+  const serviceFields = async (req) => {
+    const input = parse(serviceInput, req.body);
+    if (input.doctor_id && !(await req.store.staff.doctors()).some((d) => d.id === input.doctor_id)) throw notFound('Doctor');
+    return { ...input, bookable: input.bookable ? 1 : 0 };
+  };
+  router.get('/services', async (req, res) => {
+    res.json({ services: await req.store.staff.allServices(), doctors: await req.store.staff.doctors() });
+  });
+  router.post('/services', async (req, res) => {
+    await req.store.staff.createService(await serviceFields(req));
+    changed(req);
+    res.status(201).json({ ok: true });
+  });
+  router.put('/services/:id', async (req, res) => {
+    if (!(await req.store.staff.updateService(req.params.id, await serviceFields(req)))) throw notFound('Service');
+    changed(req);
+    res.json({ ok: true });
+  });
+  router.post('/services/:id/active', async (req, res) => {
+    const { active } = parse(activeInput, req.body);
+    if (!(await req.store.staff.updateService(req.params.id, { active: active ? 1 : 0 }))) throw notFound('Service');
+    changed(req);
+    res.json({ ok: true });
+  });
+
+  router.get('/clinic', async (req, res) => {
+    const { name, phone, address, timezone, currency, slug } = req.clinic;
+    res.json({ name, phone, address, timezone, currency, slug, currency_locked: await req.store.billing.any() });
+  });
+  router.put('/clinic', async (req, res) => {
+    const input = parse(clinicInput, req.body);
+    await req.store.tx(async () => {
+      if (input.currency !== req.clinic.currency && (await req.store.billing.any())) {
+        throw conflict('The currency cannot change once invoices exist, because their amounts would no longer be true.');
+      }
+      await req.store.staff.updateClinic(input);
+    });
+    changed(req);
+    res.json({ ok: true });
+  });
+  return router;
+}

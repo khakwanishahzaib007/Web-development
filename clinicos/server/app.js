@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { allow, createAuth } from './auth.js';
 import { createEvents } from './lib/events.js';
 import { HttpError } from './lib/errors.js';
+import { adminRoutes } from './routes/admin.js';
 import { analyticsRoutes } from './routes/analytics.js';
 import { authRoutes } from './routes/auth.js';
 import { billingRoutes } from './routes/billing.js';
@@ -40,6 +41,7 @@ export function createApp({ db, config }) {
   const context = {
     db, auth, config, events,
     loginLimit: limit(20, 'Too many sign-in attempts. Try again in 15 minutes.'),
+    signupLimit: limit(10, 'Too many sign-ups from this connection. Try again later.'),
     bookingLimit: limit(20, 'Too many bookings from this connection. Try again later or call the clinic.'),
   };
 
@@ -58,6 +60,7 @@ export function createApp({ db, config }) {
   api.use('/patients', patientRoutes());
   api.use('/visits', visitRoutes(context));
   api.use('/billing', billingRoutes(context));
+  api.use('/admin', adminRoutes(context));
   api.use('/analytics', analyticsRoutes());
   api.use(queueRoutes(context));
   api.use(() => { throw new HttpError(404, 'Not found.'); });

@@ -1,7 +1,7 @@
 import { inList } from '../sql.js';
 
 const SELECT = `
-  SELECT v.*, u.full_name AS doctor_name, u.specialty AS doctor_specialty, s.name AS service_name,
+  SELECT v.*, u.full_name AS doctor_name, u.specialty AS doctor_specialty, s.name AS service_name, s.price_cents AS service_price_cents,
          p.full_name AS patient_name, p.mrn AS patient_mrn, a.status AS appointment_status,
          i.id AS invoice_id, i.number AS invoice_number, i.status AS invoice_status
   FROM visits v

@@ -1,15 +1,43 @@
-const USER = 'id, clinic_id, email, full_name, role, specialty, work_start, work_end, work_days, active';
+const USER = 'id, clinic_id, email, full_name, role, specialty, work_start, work_end, work_days, active, practises, activated_at, session_version';
 
 export const staff = (t) => ({
   clinic: () => t.get('SELECT * FROM clinics WHERE id = :clinicId'),
+  updateClinic: ({ name, phone, address, timezone, currency }) => t.run(
+    'UPDATE clinics SET name = :name, phone = :phone, address = :address, timezone = :timezone, currency = :currency WHERE id = :clinicId',
+    { name, phone, address, timezone, currency }),
+
   find: (id) => t.get(`SELECT ${USER} FROM users WHERE clinic_id = :clinicId AND id = :id AND active = 1`, { id }),
+  findAny: (id) => t.get(`SELECT ${USER} FROM users WHERE clinic_id = :clinicId AND id = :id`, { id }),
+  passwordHash: async (id) => (await t.get('SELECT password_hash FROM users WHERE clinic_id = :clinicId AND id = :id', { id })).password_hash,
+  list: () => t.all(`SELECT ${USER} FROM users WHERE clinic_id = :clinicId ORDER BY active DESC, full_name`),
+  /** Everyone who sees patients now, including owners who practise. */
   doctors: () => t.all(
     `SELECT id, full_name, specialty, work_start, work_end, work_days FROM users
-     WHERE clinic_id = :clinicId AND role = 'doctor' AND active = 1 ORDER BY full_name`),
-  services: () => t.all('SELECT * FROM services WHERE clinic_id = :clinicId ORDER BY sort_order, name'),
-  createUser: (data) => t.insert('users', {
-    specialty: null, work_start: null, work_end: null, work_days: null, created_at: new Date().toISOString(), ...data,
-    email: data.email.trim().toLowerCase(),
-  }),
+     WHERE clinic_id = :clinicId AND practises = 1 AND active = 1 ORDER BY full_name`),
+  async otherActiveOwners(id) {
+    const row = await t.get(
+      `SELECT COUNT(*) AS n FROM users WHERE clinic_id = :clinicId AND role = 'owner' AND active = 1
+         AND activated_at IS NOT NULL AND id <> :id`, { id });
+    return Number(row.n);
+  },
+  createUser(data) {
+    const now = new Date().toISOString();
+    return t.insert('users', {
+      specialty: null, work_start: null, work_end: null, work_days: null, practises: data.role === 'doctor' ? 1 : 0,
+      activated_at: now, created_at: now, ...data, email: data.email.trim().toLowerCase(),
+    });
+  },
+  updateUser: (id, changes) => t.update('users', id, changes),
+  signOutEverywhere: (id) => t.run('UPDATE users SET session_version = session_version + 1 WHERE clinic_id = :clinicId AND id = :id', { id }),
+
+  async replaceLink(userId, tokenHash, expiresAt) {
+    await this.removeLink(userId);
+    await t.insert('user_links', { user_id: userId, token_hash: tokenHash, expires_at: expiresAt });
+  },
+  removeLink: (userId) => t.run('DELETE FROM user_links WHERE clinic_id = :clinicId AND user_id = :userId', { userId }),
+
+  services: () => t.all('SELECT * FROM services WHERE clinic_id = :clinicId AND active = 1 ORDER BY sort_order, name'),
+  allServices: () => t.all('SELECT * FROM services WHERE clinic_id = :clinicId ORDER BY active DESC, sort_order, name'),
   createService: (data) => t.insert('services', { doctor_id: null, ...data }),
+  updateService: (id, changes) => t.update('services', id, changes),
 });

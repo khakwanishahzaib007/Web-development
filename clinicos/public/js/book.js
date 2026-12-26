@@ -102,6 +102,8 @@ try {
   page = await api.get(base);
   setCurrency(page.clinic.currency);
   document.title = `Book an appointment | ${page.clinic.name}`;
+  const open = page.doctors.some((d) => page.services.some((s) => !s.doctor_id || s.doctor_id === d.id));
+  if (!open) throw Object.assign(new Error(page.clinic.phone ? `Call ${page.clinic.name} on ${page.clinic.phone} to book.` : `Contact ${page.clinic.name} directly to book.`), { status: 503 });
   replace(root, h('header', { class: 'book-head' }, h('p', { class: 'clinic' }, page.clinic.name), h('h1', null, 'Book an appointment'),
     h('p', { class: 'muted' }, [page.clinic.address, page.clinic.phone].filter(Boolean).join(', '))),
   step('Who would you like to see?', radios('doctor', page.doctors.map((d) => ({ value: d.id, label: [h('strong', null, d.full_name), h('span', { class: 'meta' }, d.specialty)] })), null,

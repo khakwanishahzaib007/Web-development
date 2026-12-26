@@ -1,7 +1,11 @@
 let currency = 'USD';
 export const setCurrency = (code) => { currency = code; };
 
-export const money = (cents) => new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(cents / 100);
+export const money = (cents) => new Intl.NumberFormat(undefined, {
+  style: 'currency', currency,
+  // Some currencies normally show no decimals. A part amount must still not look rounded.
+  ...(cents % 100 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}),
+}).format(cents / 100);
 /** "12.50" -> 1250. Returns NaN for anything that is not a plain amount. */
 export const toCents = (value) => (/^\d+([.,]\d{1,2})?$/.test(String(value).trim()) ? Math.round(Number(String(value).trim().replace(',', '.')) * 100) : NaN);
 export const fromCents = (cents) => (cents / 100).toFixed(2);

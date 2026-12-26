@@ -11,6 +11,7 @@
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
     "db:reset": "node db/reset.js",
+    "reset-link": "node db/reset-link.js",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {

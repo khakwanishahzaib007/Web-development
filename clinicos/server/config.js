@@ -32,5 +32,6 @@ export const loadConfig = () => ({
   trustProxy: Number(process.env.TRUST_PROXY ?? 0),
   seedDemo: flag('SEED_DEMO', !production),
   demoTimezone: process.env.DEMO_TIMEZONE ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+  signupsOpen: flag('SIGNUPS_OPEN', true),
   rateLimits: true,
 });
