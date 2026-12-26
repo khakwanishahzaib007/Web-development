@@ -3,6 +3,7 @@ import { allow } from '../auth.js';
 import { conflict, notFound } from '../lib/errors.js';
 import { cents, email, loginEmail, parse, personName, text, time, z } from '../lib/validate.js';
 import { changedFields } from './patients.js';
+import { TEMPLATES, templateProblem, VARIABLES, wording } from '../services/reminders.js';
 import { clearTwoFactor, inviteStaff, linkFor, setActive, updateStaff } from '../services/accounts.js';
 
 const validTimezone = (v) => { try { new Intl.DateTimeFormat('en', { timeZone: v }); return true; } catch { return false; } };
@@ -14,12 +15,24 @@ export const clinicBasics = {
   timezone: z.string({ error: 'Choose a time zone.' }).max(60).refine(validTimezone, 'Choose a time zone from the list.'),
   currency: z.string({ error: 'Choose a currency.' }).refine(validCurrency, 'Choose a currency from the list.'),
 };
-const clinicInput = z.object({ ...clinicBasics, phone: text(30), address: text(300) });
+const MAX_LOGO = 200_000;
+const clinicInput = z.object({
+  ...clinicBasics, phone: text(30), address: text(300),
+  brand_color: z.string().regex(/^#[0-9a-f]{6}$/i, 'Choose a colour.').transform((v) => v.toLowerCase()).optional(),
+  footer_note: text(300).optional(),
+  // Kept inside the row as a data: URL, so a printed document never calls another server. SVG can carry scripts, so it is refused.
+  logo_url: z.string().max(MAX_LOGO, 'That image is too large.').regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/, 'Use a PNG, JPEG or WebP image.').nullable().optional(),
+});
+const remindersInput = z.object({
+  country_code: z.preprocess((v) => (typeof v === 'string' ? v.replace(/^[\s+0]+|\s/g, '') || null : v), z.string().regex(/^[1-9]\d{0,3}$/, 'Enter a country code, such as 92.').nullable()),
+  templates: z.object(Object.fromEntries(Object.keys(TEMPLATES).map((name) => [name, z.string({ error: 'Write a message.' }).trim().min(1, 'Write a message.').max(600, 'Keep this under 600 characters.')
+    .superRefine((text_, ctx) => { const problem = templateProblem(name, text_); if (problem) ctx.addIssue({ code: 'custom', message: problem }); })]))),
+});
 
 const staffInput = z.object({
   full_name: personName, email: loginEmail,
   role: z.enum(['owner', 'doctor', 'receptionist'], 'Choose a role.'),
-  practises: z.boolean().default(false), specialty: text(80),
+  practises: z.boolean().default(false), specialty: text(80), credentials: text(160),
   work_start: z.string().optional(), work_end: z.string().optional(),
   work_days: z.array(z.number().int().min(0).max(6)).max(7).optional(),
 }).transform((p, ctx) => {
@@ -32,7 +45,7 @@ const staffInput = z.object({
   else if (!time.safeParse(p.work_end).success) bad('work_end', 'Enter a finish time.');
   else if (p.work_end <= p.work_start) bad('work_end', 'Finish must be later than start.');
   if (!p.work_days?.length) bad('work_days', 'Choose at least one working day.');
-  return { ...base, specialty: p.specialty, work_start: p.work_start, work_end: p.work_end, work_days: [...new Set(p.work_days)].sort().join(',') };
+  return { ...base, specialty: p.specialty, credentials: p.credentials, work_start: p.work_start, work_end: p.work_end, work_days: [...new Set(p.work_days)].sort().join(',') };
 });
 const serviceInput = z.object({
   name: z.string({ error: 'Name the service.' }).trim().min(2, 'Name the service.').max(120, 'That name is too long.'),
@@ -50,7 +63,7 @@ const AUDIT_PAGE = 50;
 const blank = (schema) => z.preprocess((v) => v || undefined, schema.optional());
 const auditQuery = z.object({
   actor: blank(z.string().max(64)), patient: blank(z.string().max(64)), before: blank(z.coerce.number().int().positive()),
-  group: blank(z.enum(['patient', 'visit', 'appointment', 'invoice', 'account', 'staff', 'service', 'clinic'])),
+  group: blank(z.enum(['patient', 'visit', 'appointment', 'invoice', 'account', 'staff', 'service', 'clinic', 'inventory', 'reminder'])),
 });
 
 /** Owner-only: staff, services and clinic details. */
@@ -156,18 +169,31 @@ export function adminRoutes({ db, events, notify }) {
   });
 
   router.get('/clinic', async (req, res) => {
-    const { name, phone, address, timezone, currency, slug } = req.clinic;
-    res.json({ name, phone, address, timezone, currency, slug, currency_locked: await req.store.billing.any() });
+    const { name, phone, address, timezone, currency, slug, brand_color, footer_note } = req.clinic;
+    res.json({ name, phone, address, timezone, currency, slug, brand_color, footer_note, logo_url: (await req.store.staff.branding()).logo_url, currency_locked: await req.store.billing.any() });
   });
   router.put('/clinic', async (req, res) => {
-    const input = parse(clinicInput, req.body);
+    // Fields left out stay as they are.
+    const input = Object.fromEntries(Object.entries(parse(clinicInput, req.body)).filter(([, v]) => v !== undefined));
+    const before = { ...req.clinic, ...(await req.store.staff.branding()) };
     await req.recorded('clinic.update', async () => {
       if (input.currency !== req.clinic.currency && (await req.store.billing.any())) {
         throw conflict('The currency cannot change once invoices exist, because their amounts would no longer be true.');
       }
       await req.store.staff.updateClinic(input);
-    }, () => ({ detail: changedFields(req.clinic, input) }));
+    }, () => ({ detail: changedFields(before, input) }));
     changed(req);
+    res.json({ ok: true });
+  });
+  router.get('/reminders', async (req, res) => {
+    const texts = wording((await req.store.staff.branding()).reminder_template);
+    res.json({ country_code: req.clinic.country_code, variables: VARIABLES, templates: Object.entries(TEMPLATES).map(([name, t]) => ({ name, label: t.label, text: texts[name], standard: t.text })) });
+  });
+  router.put('/reminders', async (req, res) => {
+    const { templates, country_code } = parse(remindersInput, req.body);
+    // Only the clinic's own wording is stored, so later improvements to ours still reach everyone else.
+    const own = Object.fromEntries(Object.entries(templates).filter(([name, words]) => words !== TEMPLATES[name].text));
+    await req.recorded('clinic.reminders', () => req.store.staff.updateSettings({ country_code, reminder_template: Object.keys(own).length ? JSON.stringify(own) : null }));
     res.json({ ok: true });
   });
   return router;

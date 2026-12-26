@@ -9,6 +9,7 @@ import { can, clinic, live, me, state } from './state.js';
 import { busy, empty, field, input, openForm, openMenu, report, toast } from './ui.js';
 import { analyticsView } from './views/analytics.js';
 import { billingView, invoiceView } from './views/billing.js';
+import { inventoryView } from './views/inventory.js';
 import { forgotView, joinView, loginView, requiredSetupView, signupView, verifyView } from './views/login.js';
 import { patientView } from './views/patient.js';
 import { patientsView } from './views/patients.js';
@@ -21,6 +22,7 @@ const NAV = [
   { path: '/today', label: 'Today', icon: 'today', key: 't', permission: 'queue:read' },
   { path: '/patients', label: 'Patients', icon: 'patients', key: 'p', permission: 'patients:read' },
   { path: '/billing', label: 'Billing', icon: 'billing', key: 'b', permission: 'billing:read' },
+  { path: '/inventory', label: 'Inventory', icon: 'inventory', key: 'i', permission: 'inventory:manage' },
   { path: '/analytics', label: 'Performance', icon: 'analytics', key: 'a', permission: 'analytics:read' },
   { path: '/settings', label: 'Settings', icon: 'settings', key: 's', permission: 'clinic:manage' },
 ];
@@ -31,6 +33,7 @@ route('/patients/:id', guarded('patients:read', patientView));
 route('/visits/:id', guarded('clinical:read', visitView));
 route('/billing', guarded('billing:read', billingView));
 route('/billing/:id', guarded('billing:read', invoiceView));
+route('/inventory', guarded('inventory:manage', inventoryView));
 route('/analytics', guarded('analytics:read', analyticsView));
 
 route('/settings', guarded('clinic:manage', settingsView));
@@ -233,4 +236,4 @@ addEventListener('session-changed', async () => {
 startRouter(render);
 // A join link is for whoever opens it, even on a computer where someone is signed in.
 if (['/join', '/verify'].includes(location.pathname)) showLogin();
-else api.get('/auth/me').then(enter, (error) => { showLogin(); if (error.status !== 401) report(error); });
+else api.get('/auth/session').then((session) => (session.user ? enter(session) : showLogin()), (error) => { showLogin(); report(error); });

@@ -1,7 +1,5 @@
 import { h, icon } from '../dom.js';
-import { shortDate, age, mrn } from '../format.js';
-import { clinic } from '../state.js';
-import { input, printNode, uid } from '../ui.js';
+import { input, uid } from '../ui.js';
 
 const DRUGS = ['Amlodipine', 'Amoxicillin', 'Atorvastatin', 'Azithromycin', 'Cetirizine', 'Chlorhexidine mouthwash', 'Clindamycin', 'Ibuprofen', 'Lisinopril', 'Losartan', 'Metformin', 'Metronidazole', 'Mometasone nasal spray', 'Naproxen', 'Omeprazole', 'Paracetamol', 'Prednisolone', 'Salbutamol inhaler', 'Sertraline', 'Sodium fluoride toothpaste'];
 const FREQUENCIES = ['Once daily', 'Twice daily', 'Three times daily', 'Every 4 hours', 'Every 6 hours', 'Every 8 hours', 'At bedtime', 'If needed'];
@@ -34,15 +32,3 @@ export function prescriptionBuilder(items, onChange) {
 export const prescriptionList = (items) => h('ul', { class: 'rx-list' }, items.map((p) => h('li', null,
   h('strong', null, [p.drug, p.dose].filter(Boolean).join(' ')), h('span', null, [p.frequency, p.duration && `for ${p.duration}`].filter(Boolean).join(' ')),
   p.instructions && h('span', { class: 'muted' }, p.instructions))));
-
-export function printPrescription(visit, patient) {
-  const { name, address, phone } = clinic();
-  printNode(h('article', { class: 'print-page' },
-    h('header', null, h('h1', null, name), h('p', null, [address, phone].filter(Boolean).join(', '))),
-    h('h2', null, 'Prescription'),
-    h('p', null, h('strong', null, patient.full_name), `, ${mrn(patient.mrn)}${patient.dob ? `, age ${age(patient.dob)}` : ''}`),
-    h('p', null, shortDate(visit.visit_date)),
-    patient.allergies.length > 0 && h('p', null, h('strong', null, 'Allergies: '), patient.allergies.join(', ')),
-    prescriptionList(visit.prescriptions),
-    h('footer', null, h('p', { class: 'signature' }, visit.doctor_name), h('p', null, visit.doctor_specialty))));
-}

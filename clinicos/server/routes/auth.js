@@ -26,7 +26,7 @@ const STARTING_HOURS = { work_start: '09:00', work_end: '17:00', work_days: '1,2
 
 const session = (user, clinic, mailOn, publicDemo) => ({
   user: { id: user.id, full_name: user.full_name, email: user.email, role: user.role, specialty: user.specialty, two_factor: Boolean(user.two_factor), email_verified: Boolean(user.email_verified_at) },
-  clinic: { name: clinic.name, slug: clinic.slug, timezone: clinic.timezone, currency: clinic.currency, address: clinic.address, phone: clinic.phone },
+  clinic: { name: clinic.name, slug: clinic.slug, timezone: clinic.timezone, currency: clinic.currency, brand_color: clinic.brand_color, address: clinic.address, phone: clinic.phone },
   mail_on: mailOn, public_demo: publicDemo,
   permissions: permissionsFor(user),
   setup_required: needsSetup(user, clinic), // two-factor must be set up before anything else opens
@@ -120,6 +120,11 @@ export function authRoutes({ db, auth, config, notify, loginLimit, signupLimit, 
     await auth.requireUser(req, res, () => {}).then(() => req.recorded('account.sign_out', async () => {}), (error) => { if (error.status !== 401) throw error; });
     auth.endSession(res);
     res.status(204).end();
+  });
+  // Asked on every page load. Being signed out is an ordinary answer here, not an error.
+  router.get('/session', async (req, res) => {
+    const signedIn = await auth.requireUser(req, res, () => {}).then(() => true, (error) => { if (error.status === 401) return false; throw error; });
+    res.json(signedIn ? await present(req.store, req.user) : { user: null });
   });
   router.get('/me', auth.requireUser, async (req, res) => res.json(await present(req.store, req.user)));
   return router;

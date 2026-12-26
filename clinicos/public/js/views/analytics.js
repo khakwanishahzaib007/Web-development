@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { h, replace } from '../dom.js';
-import { dayMonth, longDate, minutes, money, plural, shortDate } from '../format.js';
+import { dayMonth, longDate, minutes, money, plural, shortDate, units } from '../format.js';
 import { live } from '../state.js';
 import { input, report } from '../ui.js';
 
@@ -49,6 +49,9 @@ export async function analyticsView(root) {
           stat('Patients', a.patients, `${plural(a.walk_ins, 'walk-in')}, ${a.still_expected} still to arrive`),
           stat('No-show rate', a.no_show_rate === null ? '–' : percent(a.no_show_rate), a.bookings_due ? `${a.no_shows} of ${plural(a.bookings_due, 'booking')} due so far` : 'No bookings due yet'),
           stat('Average wait', a.average_wait_min === null ? '–' : minutes(a.average_wait_min), a.waits_counted ? `Across ${plural(a.waits_counted, 'consultation')}` : 'No consultations started yet')),
+        h('section', { class: 'panel pad low-card' }, h('div', { class: 'section-head' }, h('h2', null, 'Low stock alerts'), h('p', { class: 'small muted' }, `As of now. ${a.expiring_items ? `${plural(a.expiring_items, 'item')} expiring within 30 days or already expired.` : 'Nothing is about to expire.'}`)),
+          a.low_stock.length ? h('ul', { class: 'low-list' }, a.low_stock.slice(0, 6).map((i) => h('li', null, h('span', null, i.name), h('span', { class: 'num' }, h('strong', null, units(i.quantity, i.unit)), ` left, reorder at ${i.reorder_level}`)))) : h('p', { class: 'muted' }, 'Everything is above its reorder level.'),
+          h('p', null, h('a', { href: a.low_stock.length ? '/inventory?show=low' : '/inventory' }, a.low_stock.length ? 'See low stock in inventory' : 'Open inventory'))),
         h('section', { class: 'panel pad' }, h('div', { class: 'section-head' }, h('h2', null, 'Doctor utilisation'), h('p', { class: 'small muted' }, 'Time in consultation as a share of the doctor’s working day.')),
           h('div', { class: 'table-wrap' }, h('table', { class: 'util' }, h('thead', null, h('tr', null, ['Doctor', 'Utilisation'].map((t) => h('th', { scope: 'col' }, t)), ['Patients', 'Average wait', 'Collected'].map((t) => h('th', { scope: 'col', class: 'right' }, t)))),
             h('tbody', null, a.doctors.map((d) => h('tr', null, h('td', null, h('strong', null, d.full_name), h('p', { class: 'small muted' }, d.specialty)),
@@ -61,6 +64,6 @@ export async function analyticsView(root) {
   date.addEventListener('change', load);
   await load();
   let pending;
-  const off = live.on(['queue', 'billing'], () => { clearTimeout(pending); pending = setTimeout(load, 200); });
+  const off = live.on(['queue', 'billing', 'inventory'], () => { clearTimeout(pending); pending = setTimeout(load, 200); });
   return { title: 'Performance', destroy() { off(); clearTimeout(pending); } };
 }
