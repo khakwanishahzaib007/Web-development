@@ -83,6 +83,7 @@ export function createApp({ db, config, mailer }) {
   api.use('/public', publicBookingRoutes(context));
   api.use('/manage', manageRoutes(context));
   api.use(auth.requireUser, auth.requireTwoFactor);
+  api.get('/changes', allow('queue:read'), (req, res) => res.json({ version: events.version(req.clinic.id) }));
   api.get('/events', allow('queue:read'), (req, res) => events.subscribe(req.clinic.id, req, res));
   api.use('/patients', patientRoutes());
   api.use('/visits', visitRoutes(context));

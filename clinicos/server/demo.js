@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createCipher } from '../db/cipher.js';
 import { openSqlite } from '../db/client.js';
 import { migrate } from '../db/migrate.js';
@@ -27,8 +27,9 @@ export function demoGuard(db) {
  * a session or link made by one works in another; anything visitors add is
  * lost when a copy stops. Not a way to run a real clinic.
  */
-export function createDemo({ jwtSecret, dataKey, timezone = 'UTC', cookieSecure = true, streamMinutes = 15, clientIpHeader = null }) {
+export function createDemo({ jwtSecret, dataKey, timezone = 'UTC', cookieSecure = true, pollSeconds = null, clientIpHeader = null }) {
   let current = null;
+  const copy = randomBytes(4).toString('hex'); // tells hosts' copies apart when testing
   async function build(date) {
     const db = openSqlite(':memory:', { cipher: createCipher([dataKey]) });
     await migrate(db);
@@ -39,7 +40,7 @@ export function createDemo({ jwtSecret, dataKey, timezone = 'UTC', cookieSecure 
     const mailer = createMailer({ mode: 'off', appUrl: 'http://localhost' });
     return createApp({ db, mailer, config: {
       jwtSecret, cookieSecure, trustProxy: 1, seedDemo: true, signupsOpen: false, publicDemo: true, rateLimits: true,
-      streamMinutes, clientIpHeader,
+      pollSeconds, clientIpHeader,
     } }).app;
   }
   return async (req, res) => {
@@ -48,6 +49,7 @@ export function createDemo({ jwtSecret, dataKey, timezone = 'UTC', cookieSecure 
     const own = current;
     let app;
     try { app = await own.app; } catch (error) { if (current === own) current = null; throw error; }
+    res.setHeader('X-Demo-Copy', copy);
     app(req, res);
   };
 }
