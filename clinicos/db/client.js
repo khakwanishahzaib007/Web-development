@@ -4,21 +4,22 @@ import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
 
 /**
- * The only file that knows which database is in use.
+ * The SQLite adapter. postgres.js is the other one; nothing else knows which is in use.
  *
- * Contract (all async, so a PostgreSQL adapter can implement it as-is):
+ * Contract:
  *   all(sql, params)  -> rows
  *   get(sql, params)  -> first row or undefined
  *   run(sql, params)  -> number of rows changed
  *   exec(sql)         -> run a multi-statement script
- *   tx(fn)            -> run fn in a transaction; calls made inside fn join it
+ *   tx(fn, key)       -> run fn in a transaction; calls made inside fn join it. Those with the
+ *                        same key never overlap (here, none ever do)
  *   check()           -> array of integrity problems, empty when healthy
  *   compact()         -> rewrite storage so replaced values are really gone
- *   copyTo(file)      -> consistent copy while in use (pg: use pg_dump instead)
+ *   copyTo(file)      -> consistent copy while in use (SQLite only)
  *   cipher            -> see cipher.js; tenantDb encrypts with it
  *   close()
  *
- * Parameters are named (`:clinicId`). A pg adapter rewrites them to $1..$n.
+ * Parameters are named (`:clinicId`).
  */
 export function openSqlite(file, { cipher }) {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });

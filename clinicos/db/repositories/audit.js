@@ -18,6 +18,10 @@ export const audit = (t, cipher) => {
         { actor: entry.actor_id, patient: entry.patient_id, action: entry.action, subject: entry.subject ?? '', since: new Date(Date.now() - VIEW_WINDOW_MS).toISOString() });
       if (!recent) await add(entry);
     }),
+    /** Goes up with every recorded change, whichever server made it. */
+    async version() {
+      return (await t.get('SELECT COALESCE(MAX(seq), 0) AS version FROM audit_log WHERE clinic_id = :clinicId')).version;
+    },
     list({ actorId, patientId, group, before, limit }) {
       const filters = [];
       const params = { limit };

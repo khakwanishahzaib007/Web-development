@@ -64,6 +64,7 @@ function offsiteBackups() {
 export const loadConfig = () => ({
   port: Number(process.env.PORT ?? 3000),
   mail: mail(),
+  databaseUrl: process.env.DATABASE_URL || process.env.POSTGRES_URL || null,
   databaseFile: process.env.DATABASE_FILE ?? `${root}data/clinicos.db`,
   jwtSecret: jwtSecret(),
   dataKeys: dataKeys(),
@@ -75,5 +76,6 @@ export const loadConfig = () => ({
   seedDemo: flag('SEED_DEMO', !production),
   demoTimezone: process.env.DEMO_TIMEZONE ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
   signupsOpen: flag('SIGNUPS_OPEN', true),
+  pollSeconds: Number(process.env.LIVE_POLL_SECONDS) || null,
   rateLimits: true,
 });

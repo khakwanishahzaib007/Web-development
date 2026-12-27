@@ -9,6 +9,14 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
     defaults:
       run:
         working-directory: clinicos
@@ -20,5 +28,10 @@ jobs:
           cache: npm
           cache-dependency-path: clinicos/package-lock.json
       - run: npm ci
-      - run: npm test
+      - name: Tests on SQLite
+        run: npm test
+      - name: Tests on PostgreSQL
+        run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
       - run: npm audit --omit=dev --audit-level=high

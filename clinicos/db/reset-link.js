@@ -5,15 +5,15 @@ import { loadConfig } from '../server/config.js';
 import { issueLink } from '../server/services/accounts.js';
 import { CLEARED } from '../server/services/signin.js';
 import { createCipher } from './cipher.js';
-import { openSqlite } from './client.js';
 import { findUserByEmail } from './directory.js';
 import { migrate } from './migrate.js';
+import { openDatabase } from './open.js';
 import { createStore } from './tenant.js';
 
 const email = process.argv[2];
 if (!email) { console.error('Usage: npm run reset-link -- person@example.com'); process.exit(1); }
 const config = loadConfig();
-const db = openSqlite(config.databaseFile, { cipher: createCipher(config.dataKeys) });
+const db = await openDatabase(config, { cipher: createCipher(config.dataKeys) });
 await migrate(db);
 const user = await findUserByEmail(db, email);
 if (!user?.active) { console.error('No active account uses that email.'); process.exit(1); }

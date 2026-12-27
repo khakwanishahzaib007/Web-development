@@ -28,11 +28,11 @@ Open http://localhost:3000. Each start applies pending migrations, seeds the dem
 
 The patient booking page is at `/book/harbour-street`. Press `?` in the app for keyboard shortcuts.
 
-`npm test` runs the API suite on in-memory databases. `npm run db:reset` deletes the development database. Settings are listed in `.env.example`.
+`npm test` runs the API suite on in-memory SQLite databases. With `TEST_DATABASE_URL` set to a PostgreSQL server where it may create databases, the same suite runs there, plus the tests for several servers sharing one database. `npm run db:reset` deletes the development database. Settings are listed in `.env.example`.
 
 ## Public demo
 
-`api/index.js` and `vercel.json` run a shared demo on Vercel, with this folder as the project's root directory and `JWT_SECRET` and `DATA_KEY` set. It keeps everything in memory: entries disappear whenever the host restarts it, two people may briefly see different data, and accounts and settings are locked. **Never use it for a real clinic.** A real installation is a server that stays on and has a disk, running `npm start`.
+`api/index.js` and `vercel.json` run a shared demo on Vercel, with this folder as the project's root directory and `JWT_SECRET` and `DATA_KEY` set. Give it a PostgreSQL database too (`DATABASE_URL`, which the Vercel Marketplace sets when you connect one). Vercel runs several copies of the app, and without a shared database each keeps its own data in memory, so entries seem to come and go. The demo clears its database every day and refuses to start on one that holds a real clinic. Accounts and settings are locked. **Never use it for a real clinic.** A real installation is a server that stays on and has a disk, running `npm start`.
 
 ## Running on Render
 
@@ -40,7 +40,7 @@ Two files at the top of the repository describe the services. In Render: *New*, 
 
 | File | What it creates | Cost |
 |---|---|---|
-| `render-demo.yaml` | The shared demo, as one server. Unlike the Vercel version, everyone sees the same data | Free plan, but it sleeps when unused. `plan: starter` keeps it awake |
+| `render-demo.yaml` | The shared demo, as one server. Everyone sees the same data, without a database | Free plan, but it sleeps when unused. `plan: starter` keeps it awake |
 | `render.yaml` | A real installation: a server that stays on, and a disk | Paid server plan plus the disk |
 
 **A real installation, step by step**
@@ -162,14 +162,16 @@ Restoring needs the app stopped, checks the file first, and keeps the database i
 
 **The key.** `DATA_KEY` opens all of this, backups included. Keep a copy away from the server: if it is lost, nobody can recover the data. To change it, set the new key, put the old one in `DATA_KEY_PREVIOUS`, and restart. Keep the old one listed so older backups and audit entries can still be read and verified.
 
-## Moving to PostgreSQL
+## PostgreSQL
 
-1. Implement the contract documented at the top of `db/client.js` using `pg`, rewriting `:name` parameters to `$1…$n`.
-2. Migrations and queries avoid SQLite-only syntax, but have not yet been run on PostgreSQL.
-3. SQLite serialises writers, which is what makes slot, token and number allocation race-free. On PostgreSQL run `tx` as SERIALIZABLE with retries, or lock the clinic row first.
-4. Backups use SQLite's own copy function. Replace `copyTo` and restore with `pg_dump` and `pg_restore`.
-5. The mail queue assumes one app process. With several, claim messages using `FOR UPDATE SKIP LOCKED`.
-6. With more than one app server, back `server/lib/events.js` with LISTEN/NOTIFY and give the rate limiter a shared store.
+SQLite is the default and suits one server with a disk. Set `DATABASE_URL` to use PostgreSQL instead, which any number of servers can share. `db/postgres.js` and `db/client.js` implement the same contract, and nothing else knows which is in use.
+
+- **Numbers, slots and stock** stay race-free because transactions of one clinic take turns, through a lock held in the database.
+- **Backups are not made by ClinicOS** on PostgreSQL. Turn on your provider's backups and practise a restore.
+- **Live screens:** with more than one server, set `LIVE_POLL_SECONDS` (4 works well). Screens then ask for changes instead of waiting for a server that may not know about them.
+- **Rate limits** are counted by each server separately, so several servers allow proportionally more attempts. The pause after eight failed sign-ins is shared.
+- **Existing data is not copied** from a SQLite file. There is no import yet.
+- **Reminders** need a server that stays on. A host that only runs code during requests, such as Vercel, would need a scheduled job, which is not built.
 
 ## Before real patients
 

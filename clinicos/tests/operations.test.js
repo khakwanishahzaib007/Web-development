@@ -148,5 +148,5 @@ test('the new tables are closed to other clinics', async () => {
   const { quantity, ...fields } = newItem;
   assert.equal((await outsider.put(`/api/inventory/${item.id}`, fields)).status, 404);
   const t = tenantDb(app.db, rival.clinicId);
-  await assert.rejects(t.insert('inventory_transactions', { item_id: item.id, user_id: rival.doctorId, type: 'usage', quantity_delta: -1, created_at: 'x' }), /FOREIGN KEY/);
+  await assert.rejects(t.insert('inventory_transactions', { item_id: item.id, user_id: rival.doctorId, type: 'usage', quantity_delta: -1, created_at: 'x' }), /foreign key/i);
 });

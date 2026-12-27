@@ -15,7 +15,7 @@ const ACTIONS = {
   'account.two_factor_on': 'Turned on two-factor', 'account.two_factor_off': 'Turned off two-factor', 'account.recovery_code_used': 'Used a recovery code',
   'staff.invite': 'Invited staff', 'staff.update': 'Edited staff', 'staff.link': 'Created sign-in link', 'staff.deactivate': 'Deactivated staff', 'staff.reactivate': 'Reactivated staff', 'staff.two_factor_cleared': 'Cleared two-factor',
   'service.create': 'Added service', 'service.update': 'Edited service', 'service.retire': 'Retired service', 'service.restore': 'Brought back service',
-  'visit.print': 'Printed prescription', 'invoice.print': 'Printed receipt', 'reminder.open': 'Opened a reminder', 'clinic.reminders': 'Edited reminder wording',
+  'visit.print': 'Printed prescription', 'invoice.print': 'Printed receipt', 'reminder.open': 'Opened a reminder', 'reminder.sent': 'Marked a reminder as sent', 'clinic.reminders': 'Edited reminder wording',
   'inventory.create': 'Added stock item', 'inventory.update': 'Edited stock item', 'inventory.restock': 'Restocked', 'inventory.usage': 'Deducted stock', 'inventory.adjustment': 'Corrected stock count', 'inventory.remove': 'Removed stock item', 'inventory.restore': 'Brought back stock item',
   'clinic.registered': 'Registered clinic', 'clinic.update': 'Edited clinic details', 'clinic.email': 'Edited email settings', 'clinic.two_factor_policy': 'Changed two-factor rule',
 };
