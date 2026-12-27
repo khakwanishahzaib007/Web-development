@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { openNewAppointment, openWalkIn } from '../components/appointment-forms.js';
+import { openMove, openNewAppointment, openWalkIn } from '../components/appointment-forms.js';
 import { openReminder } from '../components/reminder.js';
 import { openInvoiceForm } from '../components/invoice-form.js';
 import { patientFields } from '../components/patient-fields.js';
@@ -64,7 +64,8 @@ export async function patientView(root, { id }) {
             can('clinic:manage') && h('p', { class: 'record-log' }, h('a', { href: `/settings/security?patient=${p.id}` }, 'Who opened this record'))),
           balance > 0 && h('section', { class: 'panel pad' }, h('h2', null, 'Balance due'), h('p', { class: 'balance num' }, money(balance)), h('button', { class: 'btn', type: 'button', onClick: () => remind('balance') }, icon('message'), 'Remind about balance')),
           upcoming.length > 0 && h('section', { class: 'panel pad' }, h('h2', null, 'Upcoming'), h('ul', { class: 'stack-sm' }, upcoming.map((a) => h('li', null,
-            h('p', null, h('strong', { class: 'num' }, `${shortDate(a.appt_date)}, ${clock(a.start_time)}`)), h('p', { class: 'small muted' }, `${a.service_name} with ${a.doctor_name}`), a.status !== 'scheduled' && pill(a.status, STATUS[a.status]))))),
+            h('p', null, h('strong', { class: 'num' }, `${shortDate(a.appt_date)}, ${clock(a.start_time)}`)), h('p', { class: 'small muted' }, `${a.service_name} with ${a.doctor_name}`), a.status !== 'scheduled' ? pill(a.status, STATUS[a.status])
+              : h('button', { class: 'text-btn', type: 'button', onClick: () => openMove(a.id, a.appt_date, { onDone: reload }).catch(report) }, 'Move'))))),
           reminders.length > 0 && h('section', { class: 'panel pad' }, h('h2', null, 'Reminders'), h('ul', { class: 'stack-sm' }, reminders.slice(0, 5).map((m) => h('li', null, h('p', null, KIND[m.template_name]), h('p', { class: 'small muted' }, `${m.channel === 'whatsapp' ? 'WhatsApp' : 'SMS'}, ${m.status === 'sent' ? 'sent' : 'opened'} ${new Date(m.created_at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: clinic().timezone })}`)))))),
         h('section', { class: 'panel pad', 'aria-labelledby': 'history' }, h('h2', { id: 'history' }, 'Visit history', h('span', { class: 'muted' }, ` ${plural(visits.length, 'visit')}`)),
           !can('clinical:read') && visits.length > 0 && h('p', { class: 'small muted' }, 'Notes and prescriptions are visible to doctors and the owner.'),

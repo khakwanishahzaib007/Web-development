@@ -102,6 +102,13 @@ tbody tr:last-child td { border-bottom: 0; }
   border: 0; border-left: 4px solid var(--line-strong); border-radius: 3px; background: var(--done-tint); color: var(--ink);
 }
 .cal-item:hover { filter: brightness(.96); }
+.cal-away { position: absolute; inset-inline: 0; padding: 2px 8px; background: repeating-linear-gradient(135deg, var(--done-tint) 0 6px, var(--sunken) 6px 12px); font-size: .8125rem; color: var(--ink-2); pointer-events: none; }
+.cal-away span { position: sticky; top: 44px; padding: 0 4px; border-radius: 3px; background: var(--surface); font-weight: 600; }
+.away-list > li { padding: var(--s3) 0; }
+.away-list > li + li { border-top: 1px solid var(--line); }
+.away-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
+.away-affected { margin-top: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--radius); background: var(--waiting-tint); }
+.away-affected li { padding-top: var(--s2); }
 .cal-item[data-status='scheduled'] { background: var(--expected-tint); border-color: var(--expected); }
 .cal-item[data-status='checked_in'] { background: var(--waiting-tint); border-color: var(--waiting); }
 .cal-item[data-status='in_consultation'] { background: var(--brand-tint); border-color: var(--brand); }

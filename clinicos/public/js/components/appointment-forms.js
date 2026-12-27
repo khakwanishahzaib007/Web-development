@@ -1,9 +1,10 @@
 import { api } from '../api.js';
 import { h, replace } from '../dom.js';
-import { addDays, clock, longDate, money } from '../format.js';
+import { clock, longDate, money } from '../format.js';
 import { me } from '../state.js';
-import { field, input, openForm, select, toast, uid } from '../ui.js';
+import { field, input, openForm, select, toast } from '../ui.js';
 import { patientPicker } from './patient-fields.js';
+import { slotPicker } from './slot-picker.js';
 
 let directory;
 /** Doctors and services change rarely, so one fetch per sign-in is enough. */
@@ -46,57 +47,57 @@ export async function openNewAppointment(preset = {}) {
   const data = await loadDirectory();
   const { today } = await api.get('/appointments', { date: preset.date });
   const picker = patientPicker(preset.patient);
-  const date = input('date', { type: 'date', value: preset.date && preset.date >= today ? preset.date : today, min: today, max: addDays(today, 365) });
-  const group = uid('slot');
-  // One shared error slot: the radios change, the field does not.
-  const times = h('div', { class: 'slots', role: 'radiogroup', 'aria-label': 'Time' });
-  const timeError = h('p', { class: 'field-error', role: 'alert', hidden: true });
-  let chosen = preset.time;
-  let request = 0;
-  let searchAhead = preset.time ? 0 : 7; // on opening, skip days that are already full or over
-  const { doctor, service } = doctorAndService(data, preset, () => refresh());
-
-  async function refresh() {
-    const own = ++request;
-    if (!date.value || !service.value) return;
-    let slots;
-    try { ({ slots } = await api.get('/slots', { doctor_id: doctor.value, service_id: service.value, date: date.value })); } catch (error) {
-      if (own === request) replace(times, h('p', { class: 'field-error span-all' }, error.message));
-      return;
-    }
-    if (own !== request) return;
-    if (!slots.length && searchAhead > 0) {
-      searchAhead -= 1;
-      date.value = addDays(date.value, 1);
-      refresh();
-      return;
-    }
-    searchAhead = 0;
-    if (!slots.includes(chosen)) chosen = undefined;
-    replace(times, slots.length ? slots.map((t) => h('label', { class: 'choice' },
-      h('input', { type: 'radio', name: group, value: t, checked: t === chosen, onChange: () => { chosen = t; timeError.hidden = true; } }), h('span', { class: 'num' }, clock(t))))
-      : h('p', { class: 'muted span-all' }, `No free times with this doctor on ${longDate(date.value)}. Try another day.`));
-  }
-  date.addEventListener('change', () => { searchAhead = 0; refresh(); });
+  const { doctor, service } = doctorAndService(data, preset, () => when.refresh());
+  const when = slotPicker({ today, date: preset.date, time: preset.time, query: () => ({ doctor_id: doctor.value, service_id: service.value }) });
   openForm({
     title: 'New appointment', submit: 'Book appointment', wide: true,
     body: h('div', { class: 'stack' }, picker.el, h('div', { class: 'form-grid' },
-      field('Doctor', doctor), field('Service', service), field('Date', date), field('Reason for visit', input('reason', { maxlength: 300 }), { optional: true }),
-      h('div', { class: 'field span-2' }, h('span', { class: 'legend' }, 'Time'), times, timeError))),
+      field('Doctor', doctor), field('Service', service), field('Date', when.date), field('Reason for visit', input('reason', { maxlength: 300 }), { optional: true }), when.times)),
     async onSubmit(form) {
-      if (!chosen) { timeError.textContent = 'Choose a time.'; timeError.hidden = false; return false; }
+      const slot = when.value();
+      if (!slot) return false;
       try {
-        const created = await api.post('/appointments', {
-          ...picker.values(), doctor_id: doctor.value, service_id: service.value, date: date.value, time: chosen, reason: form.elements.reason.value,
-        });
+        const created = await api.post('/appointments', { ...picker.values(), doctor_id: doctor.value, service_id: service.value, ...slot, reason: form.elements.reason.value });
         toast(`${created.patient_name} is booked for ${longDate(created.appt_date)} at ${clock(created.start_time)}.`);
         preset.onDone?.(created);
       } catch (error) {
-        if (error.status === 409) refresh();
+        if (error.status === 409) when.refresh();
         throw error;
       }
       return true;
     },
   });
-  refresh();
+  when.refresh();
+}
+
+/** Gives an appointment another time, and if wanted another doctor. The service stays the same. */
+export async function openMove(id, onDate, { onDone } = {}) {
+  const [{ doctors, services }, { today, appointments }] = await Promise.all([loadDirectory(), api.get('/appointments', { date: onDate })]);
+  const a = appointments.find((x) => x.id === id);
+  if (!a) throw new Error('This appointment has already been moved.');
+  const only = services.find((s) => s.id === a.service_id)?.doctor_id;
+  const able = doctors.filter((d) => !only || d.id === only);
+  const doctor = select('doctor_id', able.map((d) => [d.id, d.full_name]), { value: able.some((d) => d.id === a.doctor_id) ? a.doctor_id : able[0]?.id });
+  const when = slotPicker({ today, date: a.appt_date, query: () => ({ doctor_id: doctor.value, service_id: a.service_id, moving: a.id }) });
+  doctor.addEventListener('change', () => when.refresh());
+  openForm({
+    title: 'Move appointment', submit: 'Move appointment', wide: true,
+    body: h('div', { class: 'stack' },
+      h('p', null, h('strong', null, a.patient_name), `, ${a.service_name}. ${a.status === 'no_show' ? 'Missed on' : 'Now'} ${longDate(a.appt_date)} at ${clock(a.start_time)} with ${a.doctor_name}.`),
+      h('div', { class: 'form-grid' }, field('Doctor', doctor), field('New date', when.date), when.times)),
+    async onSubmit() {
+      const slot = when.value();
+      if (!slot) return false;
+      try {
+        const moved = await api.post(`/appointments/${a.id}/move`, { doctor_id: doctor.value, ...slot });
+        toast(`${moved.patient_name} is moved to ${longDate(moved.appt_date)} at ${clock(moved.start_time)}.`);
+        onDone?.(moved);
+      } catch (error) {
+        if (error.status === 409) when.refresh();
+        throw error;
+      }
+      return true;
+    },
+  });
+  when.refresh();
 }

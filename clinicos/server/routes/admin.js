@@ -63,7 +63,7 @@ const AUDIT_PAGE = 50;
 const blank = (schema) => z.preprocess((v) => v || undefined, schema.optional());
 const auditQuery = z.object({
   actor: blank(z.string().max(64)), patient: blank(z.string().max(64)), before: blank(z.coerce.number().int().positive()),
-  group: blank(z.enum(['patient', 'visit', 'appointment', 'invoice', 'account', 'staff', 'service', 'clinic', 'inventory', 'reminder'])),
+  group: blank(z.enum(['patient', 'visit', 'appointment', 'invoice', 'account', 'staff', 'service', 'clinic', 'inventory', 'reminder', 'time_off'])),
 });
 
 /** Owner-only: staff, services and clinic details. */

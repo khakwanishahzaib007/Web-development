@@ -28,15 +28,22 @@ async function doctorAndService(store, doctorId, serviceId) {
   return { doctor, service };
 }
 
+/** The stretches of one day a doctor is away, as [from, to] minutes. */
+export async function awayOn(store, doctorId, date) {
+  return (await store.timeOff.onDay(date)).filter((o) => !o.doctor_id || o.doctor_id === doctorId)
+    .map((o) => (o.start_time ? [toMinutes(o.start_time), toMinutes(o.end_time)] : [0, 1440]));
+}
+
 /** Free start times for one doctor, day and service, skipping times already past. */
-export async function freeSlots(store, clinic, { doctorId, serviceId, date }) {
+export async function freeSlots(store, clinic, { doctorId, serviceId, date, movingId }) {
   const { doctor, service } = await doctorAndService(store, doctorId, serviceId);
   const now = clinicNow(clinic.timezone);
   if (date < now.date || !doctor.work_days.split(',').includes(String(weekday(date)))) return [];
-  const taken = (await store.appointments.busy(doctorId, date)).map((a) => {
+  const taken = (await store.appointments.busy(doctorId, date, movingId)).map((a) => {
     const start = toMinutes(a.start_time);
     return [start, start + a.duration_min];
   });
+  taken.push(...(await awayOn(store, doctorId, date)));
   const earliest = date === now.date ? toMinutes(now.time) : 0;
   const slots = [];
   for (let start = toMinutes(doctor.work_start); start + service.duration_min <= toMinutes(doctor.work_end); start += SLOT_STEP) {
@@ -59,10 +66,30 @@ export function bookAppointment(store, clinic, { patientId, doctorId, serviceId,
   });
 }
 
+/** Gives a booked appointment, or a missed one, another time. The same record moves, so its history stays together. */
+export function moveAppointment(store, clinic, id, { doctorId, date, time }) {
+  return store.tx(async () => {
+    const appointment = await store.appointments.find(id);
+    if (!appointment) throw notFound('Appointment');
+    if (!['scheduled', 'no_show'].includes(appointment.status) || appointment.source === 'walk_in') {
+      throw conflict(`${appointment.patient_name} is already ${LABEL[appointment.status]}, so this appointment cannot be moved.`);
+    }
+    if (appointment.status === 'scheduled' && appointment.doctor_id === doctorId && appointment.appt_date === date && appointment.start_time === time) throw badRequest('That is the time it already has.');
+    const slots = await freeSlots(store, clinic, { doctorId, serviceId: appointment.service_id, date, movingId: id });
+    if (!slots.includes(time)) throw conflict('That time is no longer available. Choose another slot.');
+    await store.appointments.update(id, { doctor_id: doctorId, appt_date: date, start_time: time, status: 'scheduled', moved_at: new Date().toISOString() });
+    return { patientId: appointment.patient_id, from: `${appointment.appt_date} ${appointment.start_time}`, doctorChanged: appointment.doctor_id !== doctorId };
+  });
+}
+
 export function checkInWalkIn(store, clinic, { patientId, doctorId, serviceId, reason }) {
   return store.tx(async () => {
     const { service } = await doctorAndService(store, doctorId, serviceId);
     const now = clinicNow(clinic.timezone);
+    const minute = toMinutes(now.time);
+    if ((await awayOn(store, doctorId, now.date)).some(([from, to]) => minute >= from && minute < to)) {
+      throw conflict('This doctor is away now. Choose another doctor, or remove the time off if they are in.');
+    }
     const open = await store.appointments.openFor(patientId, now.date);
     if (open) {
       throw conflict(open.status === 'scheduled'

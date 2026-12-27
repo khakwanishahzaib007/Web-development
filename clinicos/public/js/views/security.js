@@ -7,7 +7,8 @@ import { empty, field, report, select, toast } from '../ui.js';
 const ACTIONS = {
   'patient.view': 'Opened patient record', 'patient.create': 'Added patient', 'patient.update': 'Edited patient',
   'visit.view': 'Opened visit notes', 'visit.update': 'Edited visit notes',
-  'appointment.book': 'Booked appointment', 'appointment.walk_in': 'Checked in walk-in', 'appointment.status': 'Moved in queue',
+  'time_off.add': 'Added time off', 'time_off.remove': 'Removed time off',
+  'appointment.book': 'Booked appointment', 'appointment.move': 'Moved appointment', 'appointment.walk_in': 'Checked in walk-in', 'appointment.status': 'Moved in queue',
   'invoice.view': 'Opened invoice', 'invoice.create': 'Created invoice', 'invoice.update': 'Edited invoice', 'invoice.payment': 'Recorded payment', 'invoice.reverse': 'Reversed payments',
   'account.sign_in': 'Signed in', 'account.sign_out': 'Signed out', 'account.sign_in_failed': 'Failed sign-in', 'account.paused': 'Account paused after failed sign-ins',
   'account.password_changed': 'Changed password', 'account.password_reset': 'Reset password by link', 'account.reset_requested': 'Asked for a password reset', 'account.email_confirmed': 'Confirmed email', 'account.joined': 'Accepted invitation',
@@ -18,7 +19,7 @@ const ACTIONS = {
   'inventory.create': 'Added stock item', 'inventory.update': 'Edited stock item', 'inventory.restock': 'Restocked', 'inventory.usage': 'Deducted stock', 'inventory.adjustment': 'Corrected stock count', 'inventory.remove': 'Removed stock item', 'inventory.restore': 'Brought back stock item',
   'clinic.registered': 'Registered clinic', 'clinic.update': 'Edited clinic details', 'clinic.email': 'Edited email settings', 'clinic.two_factor_policy': 'Changed two-factor rule',
 };
-const GROUPS = [['', 'Everything'], ['patient', 'Patient records'], ['visit', 'Visit notes'], ['appointment', 'Appointments'], ['invoice', 'Billing'], ['account', 'Sign-ins and passwords'], ['inventory', 'Inventory'], ['reminder', 'Reminders'], ['staff', 'Staff'], ['service', 'Services'], ['clinic', 'Clinic settings']];
+const GROUPS = [['', 'Everything'], ['patient', 'Patient records'], ['visit', 'Visit notes'], ['appointment', 'Appointments'], ['time_off', 'Time off'], ['invoice', 'Billing'], ['account', 'Sign-ins and passwords'], ['inventory', 'Inventory'], ['reminder', 'Reminders'], ['staff', 'Staff'], ['service', 'Services'], ['clinic', 'Clinic settings']];
 const WORDS = { scheduled: 'Scheduled', checked_in: 'Checked in', in_consultation: 'In consultation', completed: 'Completed', no_show: 'No-show', cancelled: 'Cancelled',
   full_name: 'name', dob: 'date of birth', blood_group: 'blood group', follow_up_on: 'follow-up date', prescriptions: 'prescription', work_start: 'start time', work_end: 'finish time', work_days: 'working days',
   practises: 'sees patients', price_cents: 'price', duration_min: 'length', doctor_id: 'offered by', bookable: 'online booking', brand_color: 'accent colour', footer_note: 'footer note', logo_url: 'logo', reorder_level: 'reorder level', unit_cost: 'unit cost', expiry_date: 'expiry date', sku: 'code', reminders: 'email reminders', email_confirmations: 'confirmations', email_reminders: 'reminders', reminder_hours: 'reminder time', timezone: 'time zone' };

@@ -3,7 +3,7 @@ import { h, replace } from '../dom.js';
 import { clinic, me } from '../state.js';
 import { busy, clearErrors, empty, field, input, notice, pill, report, select, showErrors, toast } from '../ui.js';
 
-const KIND = { confirmation: 'Booking confirmation', reminder: 'Reminder', cancellation: 'Cancellation', invitation: 'Invitation', password_reset: 'Password reset', verification: 'Email confirmation', test: 'Test' };
+const KIND = { confirmation: 'Booking confirmation', moved: 'New time', reminder: 'Reminder', cancellation: 'Cancellation', invitation: 'Invitation', password_reset: 'Password reset', verification: 'Email confirmation', test: 'Test' };
 const STATUS = { sent: ['paid', 'Sent'], queued: ['partial', 'Waiting'], failed: ['pending', 'Failed'], skipped: ['completed', 'Not needed'] };
 
 export async function emailTab(body) {
