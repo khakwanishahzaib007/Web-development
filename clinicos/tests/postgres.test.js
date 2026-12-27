@@ -8,6 +8,7 @@ import { openPostgres } from '../db/postgres.js';
 import { seedDemo } from '../db/seed.js';
 import { createStore } from '../db/tenant.js';
 import { createDemo } from '../server/demo.js';
+import { createHosted } from '../server/hosted.js';
 import { newPostgres, onPostgres } from './helpers.js';
 
 const options = { cipher: createCipher([Buffer.alloc(32, 3)]) };
@@ -93,4 +94,37 @@ test('demo copies sharing a database show the same data, start afresh daily, and
   const d = await copy();
   assert.equal((await d('GET', '/auth/options')).status, 503);
   assert.equal((await db.get('SELECT COUNT(*) AS n FROM clinics')).n, 2, 'nothing was cleared');
+});
+
+test('a real clinic on a host that starts copies on demand keeps its data in every copy', only, async (t) => {
+  const db = await newPostgres(options);
+  const open = [];
+  t.after(async () => { for (const close of open) await close(); await db.close(); });
+  const config = (databaseUrl) => ({
+    databaseUrl, dataKeys: [Buffer.alloc(32, 3)], jwtSecret: 'j'.repeat(40), mail: { mode: 'off', appUrl: 'https://clinic.test' }, cookieSecure: false, trustProxy: 1, signupsOpen: true, rateLimits: true, pollSeconds: 10, allowedOrigins: [], billing: { provider: 'manual', webhookSecret: null, prices: {}, instructions: null },
+  });
+  const copy = async (url = db.url) => {
+    const handler = createHosted(config(url));
+    const server = createServer(handler);
+    await new Promise((r) => server.listen(0, r));
+    open.push(async () => { server.closeAllConnections(); server.close(); await handler.close(); });
+    return (method, path, { cookie = '', body } = {}) => fetch(`http://localhost:${server.address().port}/api${path}`, { method, headers: { cookie, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  };
+  assert.throws(() => createHosted(config(null)), /Set DATABASE_URL/);
+
+  // An empty database, and two copies woken by the first visitors at once.
+  const [a, b] = await Promise.all([copy(), copy()]);
+  assert.deepEqual((await Promise.all([a, b].map((c) => c('GET', '/health')))).map((r) => r.status), [200, 200]);
+  assert.equal((await db.get('SELECT COUNT(*) AS n FROM clinics')).n, 0, 'no demo clinic');
+  const signup = await a('POST', '/auth/signup', { body: { clinic_name: 'Real Clinic', slug: 'real', timezone: 'Asia/Karachi', currency: 'PKR', full_name: 'Real Owner', email: 'o@real.test', password: 'long enough pass' } });
+  assert.equal(signup.status, 201);
+  const cookie = signup.headers.get('set-cookie').split(';')[0];
+  assert.equal((await a('POST', '/patients', { cookie, body: { full_name: 'Kept Safe', phone: '0300 1234567' } })).status, 201);
+  assert.equal((await (await b('GET', '/patients', { cookie })).json()).rows[0].full_name, 'Kept Safe');
+  assert.equal((await (await (await copy())('GET', '/patients', { cookie })).json()).rows.length, 1, 'and in a copy started later');
+
+  const lost = await copy('postgres://nobody:wrong@localhost:1/none');
+  const down = await lost('GET', '/health');
+  assert.equal(down.status, 503);
+  assert.ok(!/ECONN|nobody|localhost/.test(await down.text()));
 });

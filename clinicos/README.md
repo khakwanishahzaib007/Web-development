@@ -200,7 +200,15 @@ SQLite is the default and suits one server with a disk. Set `DATABASE_URL` to us
 - **Live screens:** with more than one server, set `LIVE_POLL_SECONDS` (4 works well). Screens then ask for changes instead of waiting for a server that may not know about them.
 - **Rate limits** are counted by each server separately, so several servers allow proportionally more attempts. The pause after eight failed sign-ins is shared.
 - **Existing data is not copied** from a SQLite file. There is no import yet.
-- **Reminders** need a server that stays on. A host that only runs code during requests, such as Vercel, would need a scheduled job, which is not built.
+- **Email and reminders** need a server that stays on. See below.
+
+## A real installation on Vercel
+
+`api/live.js` runs the real app on Vercel, apart from the demo in `api/index.js`. Set `NODE_ENV=production`, `DATABASE_URL`, `DATA_KEY`, `JWT_SECRET`, `TRUST_PROXY=1`, `APP_URL`, `ALLOWED_ORIGIN` and `LIVE_POLL_SECONDS=10`. It refuses to start without a database.
+
+- **Email is off.** Invitations and password resets are links to copy, and no reminders go out by email.
+- **Backups are the database provider's.** ClinicOS makes none here.
+- `scripts/activate-plan.js` needs the same variables, so run it as a step of a deployment's build, or from a machine that has them.
 
 ## Before real patients
 
