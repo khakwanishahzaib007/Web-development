@@ -127,10 +127,5 @@ export function segmented(label, options, value, onChange) {
 export const pill = (status, text) => h('span', { class: 'pill', data: { status } }, text);
 export const empty = (title, text, action) => h('div', { class: 'empty' }, h('p', { class: 'empty-title' }, title), text && h('p', { class: 'muted' }, text), action);
 
-/** Prints only the given node. */
-export function printNode(node) {
-  const root = h('div', { class: 'print-root' }, node);
-  document.body.append(root);
-  addEventListener('afterprint', () => root.remove(), { once: true });
-  window.print();
-}
+/** A link to a printable document, in its own tab. */
+export const printLink = (document_, id, label) => h('a', { class: 'btn', href: `/print/${document_}/${id}`, target: '_blank', rel: 'noopener' }, icon('print'), label);

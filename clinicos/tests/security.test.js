@@ -91,3 +91,9 @@ test('non-JSON writes are refused and repeated logins are limited', async () => 
   assert.deepEqual([statuses[19], statuses[20]], [401, 429]);
   await limited.close();
 });
+
+test('asking who is signed in is never an error, and says nothing to strangers', async () => {
+  const stranger = await app.client().get('/api/auth/session');
+  assert.deepEqual([stranger.status, stranger.body], [200, { user: null }]);
+  assert.equal((await (await app.desk()).get('/api/auth/session')).body.user.role, 'receptionist');
+});

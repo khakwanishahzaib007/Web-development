@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { prescriptionBuilder, prescriptionList, printPrescription } from '../components/prescription-builder.js';
+import { prescriptionBuilder, prescriptionList } from '../components/prescription-builder.js';
 import { h, icon, replace } from '../dom.js';
 import { age, mrn, shortDate } from '../format.js';
 import { go, setGuard } from '../router.js';
@@ -53,9 +53,11 @@ export async function visitView(root, { id }) {
       patient.allergies.length > 0 && h('p', { class: 'alert-allergy' }, icon('alert'), h('span', null, h('strong', null, 'Allergic to '), patient.allergies.join(', '))),
       rx.el),
     editable && h('div', { class: 'save-bar' }, state, h('button', { class: 'btn', type: 'button', onClick: async (e) => {
+      // Opened during the click, or the browser would block it as a pop-up once saving is done.
+      const tab = window.open('about:blank', '_blank');
       if (isDirty()) await save(e.currentTarget);
-      if (!isDirty() && visit.prescriptions.length) printPrescription(visit, patient);
-      else if (!visit.prescriptions.length) toast('Add a medicine before printing.', { error: true });
+      if (isDirty() || !tab) { tab?.close(); return; }
+      tab.location.href = `/print/prescription/${id}`;
     } }, icon('print'), 'Print prescription'),
     h('button', { class: `btn ${inConsult ? '' : 'btn-primary'}`, type: 'submit', value: 'save' }, 'Save'),
     inConsult && h('button', { class: 'btn btn-primary', type: 'submit', value: 'complete' }, 'Save and complete visit')));

@@ -2,7 +2,7 @@ let currency = 'USD';
 export const setCurrency = (code) => { currency = code; };
 
 export const money = (cents) => new Intl.NumberFormat(undefined, {
-  style: 'currency', currency,
+  style: 'currency', currency, currencyDisplay: 'narrowSymbol',
   // Some currencies normally show no decimals. A part amount must still not look rounded.
   ...(cents % 100 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}),
 }).format(cents / 100);
@@ -28,6 +28,8 @@ export const age = (dob, today = new Date().toISOString().slice(0, 10)) =>
 export const mrn = (n) => `P-${n}`;
 export const invoiceNo = (n) => `INV-${String(n).padStart(4, '0')}`;
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** "1 box", "4 boxes". Units are typed by staff, so a plural they wrote themselves is left alone. */
+export const units = (n, unit) => `${n} ${n === 1 || /[^s]s$/i.test(unit) ? unit : /(x|ch|sh|ss)$/i.test(unit) ? `${unit}es` : `${unit}s`}`;
 export const STATUS = {
   scheduled: 'Scheduled', checked_in: 'Checked in', in_consultation: 'In consultation',
   completed: 'Completed', no_show: 'No-show', cancelled: 'Cancelled',

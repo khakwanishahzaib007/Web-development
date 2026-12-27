@@ -9,6 +9,7 @@ import { can, clinic, live, me, state } from './state.js';
 import { busy, empty, field, input, openForm, openMenu, report, toast } from './ui.js';
 import { analyticsView } from './views/analytics.js';
 import { billingView, invoiceView } from './views/billing.js';
+import { inventoryView } from './views/inventory.js';
 import { forgotView, joinView, loginView, requiredSetupView, signupView, verifyView } from './views/login.js';
 import { patientView } from './views/patient.js';
 import { patientsView } from './views/patients.js';
@@ -21,6 +22,7 @@ const NAV = [
   { path: '/today', label: 'Today', icon: 'today', key: 't', permission: 'queue:read' },
   { path: '/patients', label: 'Patients', icon: 'patients', key: 'p', permission: 'patients:read' },
   { path: '/billing', label: 'Billing', icon: 'billing', key: 'b', permission: 'billing:read' },
+  { path: '/inventory', label: 'Inventory', icon: 'inventory', key: 'i', permission: 'inventory:manage' },
   { path: '/analytics', label: 'Performance', icon: 'analytics', key: 'a', permission: 'analytics:read' },
   { path: '/settings', label: 'Settings', icon: 'settings', key: 's', permission: 'clinic:manage' },
 ];
@@ -31,6 +33,7 @@ route('/patients/:id', guarded('patients:read', patientView));
 route('/visits/:id', guarded('clinical:read', visitView));
 route('/billing', guarded('billing:read', billingView));
 route('/billing/:id', guarded('billing:read', invoiceView));
+route('/inventory', guarded('inventory:manage', inventoryView));
 route('/analytics', guarded('analytics:read', analyticsView));
 
 route('/settings', guarded('clinic:manage', settingsView));
@@ -110,6 +113,7 @@ function drawShell() {
     try { await api.post('/auth/verify-email/resend'); toast(`Sent to ${me().email}.`); } catch (error) { report(error); }
   }) }, 'Send it again');
   const banner = unconfirmed && h('div', { class: 'banner', role: 'status' }, h('p', null, h('strong', null, 'Confirm your email. '), `Open the link we sent to ${me().email}. Until then, your clinic cannot email patients or staff.`), resend);
+  const demo = state.session.public_demo && h('div', { class: 'banner' }, h('p', null, h('strong', null, 'Shared demo. '), 'Anyone can see what you enter, and it is cleared often. Do not use real patient details.'));
   const role = { owner: 'Owner', doctor: me().specialty, receptionist: 'Reception' }[me().role];
   replace(app, h('a', { class: 'skip', href: '#main', onClick: (e) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
     h('aside', { class: 'sidebar' },
@@ -123,7 +127,7 @@ function drawShell() {
           { label: me().two_factor ? 'Turn off two-factor sign-in' : 'Set up two-factor sign-in', onSelect: () => openTwoFactor(me().two_factor, () => dispatchEvent(new Event('session-changed'))) },
           { label: 'Lock screen', onSelect: lockNow }, { label: 'Sign out', onSelect: signOut }]) },
         h('span', { class: 'avatar', 'aria-hidden': 'true' }, me().full_name.replace(/^Dr\. /, '').split(' ').map((p) => p[0]).slice(0, 2).join('')),
-        h('span', { class: 'label' }, h('strong', null, me().full_name), h('span', { class: 'small muted' }, role))))), h('div', { class: 'content' }, banner, main));
+        h('span', { class: 'label' }, h('strong', null, me().full_name), h('span', { class: 'small muted' }, role))))), h('div', { class: 'content' }, banner, demo, main));
 }
 
 /* ---------- navigation ---------- */
@@ -232,4 +236,4 @@ addEventListener('session-changed', async () => {
 startRouter(render);
 // A join link is for whoever opens it, even on a computer where someone is signed in.
 if (['/join', '/verify'].includes(location.pathname)) showLogin();
-else api.get('/auth/me').then(enter, (error) => { showLogin(); if (error.status !== 401) report(error); });
+else api.get('/auth/session').then((session) => (session.user ? enter(session) : showLogin()), (error) => { showLogin(); report(error); });

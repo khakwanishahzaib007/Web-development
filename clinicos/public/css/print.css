@@ -1,0 +1,48 @@
+/* One A4 sheet: shown as paper on screen, and exactly the same on paper. */
+@page { size: A4; margin: 14mm 16mm; }
+:root { --accent: #0b5d4b; --accent-text: #0b5d4b; }
+.tools { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s3); background: var(--surface); border-bottom: 1px solid var(--line); }
+.stage { padding: var(--s5) var(--s3); overflow-x: auto; }
+.sheet { width: 210mm; min-height: 297mm; margin: 0 auto; padding: 14mm 16mm; background: #fff; color: #13211d; box-shadow: 0 2px 16px rgb(19 33 29 / .16); font-size: 10.5pt; line-height: 1.45; }
+.fit { display: flex; flex-direction: column; min-height: 268mm; }
+.letterhead { display: flex; justify-content: space-between; align-items: center; gap: 10mm; padding-bottom: 5mm; border-bottom: 1.2mm solid var(--accent); }
+.letterhead .identity { display: flex; align-items: center; gap: 5mm; min-width: 0; }
+.letterhead img { max-width: 42mm; max-height: 20mm; object-fit: contain; }
+.letterhead h1 { font-size: 18pt; color: var(--accent-text); }
+.letterhead .contact { text-align: right; font-size: 9.5pt; color: #4d5c57; }
+.doc-title { display: flex; justify-content: space-between; align-items: flex-start; margin: 8mm 0 5mm; }
+.doc-title h2 { font-size: 16pt; }
+.doc-title p { color: #4d5c57; }
+.parties { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; margin-bottom: 7mm; }
+.parties h3 { margin-bottom: 1mm; font-size: 9pt; font-weight: 400; color: #4d5c57; }
+.parties strong { font-size: 12pt; }
+.allergies { margin-bottom: 6mm; padding: 2.5mm 4mm; border: .4mm solid #ab1f1a; border-radius: 1.5mm; color: #ab1f1a; }
+.no-allergies { margin-bottom: 5mm; color: #4d5c57; }
+.sheet table { width: 100%; border-collapse: collapse; }
+.sheet thead { display: table-header-group; }
+.sheet tr { break-inside: avoid; }
+.sheet th { padding: 2mm 2.5mm; border-bottom: .5mm solid var(--accent); text-align: left; font-size: 9pt; font-weight: 700; }
+.sheet td { padding: 2.6mm 2.5mm; border-bottom: .2mm solid #d6deda; vertical-align: top; overflow-wrap: anywhere; }
+.sheet .right { text-align: right; }
+.medicine { font-weight: 700; }
+.sums { display: grid; grid-template-columns: auto auto; justify-content: end; gap: 1.2mm 10mm; margin: 5mm 2.5mm 0; }
+.sums dd { text-align: right; }
+.sums .total { font-size: 13pt; font-weight: 700; }
+.payments { margin-top: 7mm; font-size: 9.5pt; }
+.payments h3 { margin-bottom: 1mm; }
+.stamp { padding: 1.5mm 5mm; border: 1mm solid currentColor; border-radius: 2mm; font-size: 17pt; font-weight: 800; letter-spacing: .08em; line-height: 1.2; transform: rotate(-6deg); }
+.stamp[data-status='paid'] { color: #0b5d4b; }
+.stamp[data-status='partial'] { color: #8a4b00; }
+.stamp[data-status='pending'] { color: #ab1f1a; }
+.follow-up { margin-top: 6mm; }
+.close { margin-top: auto; padding-top: 14mm; break-inside: avoid; }
+.signature { width: 70mm; margin: 0 0 8mm auto; padding-top: 2mm; border-top: .3mm solid #13211d; }
+.footnote { padding-top: 3mm; border-top: .2mm solid #d6deda; text-align: center; font-size: 9pt; color: #4d5c57; white-space: pre-line; }
+.problem { max-width: 480px; margin: 15vh auto; padding: var(--s5); text-align: center; display: grid; gap: var(--s4); justify-items: center; }
+@media print {
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  html, body { background: #fff; }
+  .tools { display: none; }
+  .stage { padding: 0; overflow: visible; }
+  .sheet { width: auto; min-height: 0; padding: 0; box-shadow: none; }
+}

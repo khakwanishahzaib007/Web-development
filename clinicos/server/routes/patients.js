@@ -44,6 +44,8 @@ export function patientRoutes() {
       patient,
       upcoming: await req.store.appointments.upcomingFor(patient.id, clinicNow(req.clinic.timezone).date),
       visits: can(req.user, 'clinical:read') ? visits : visits.map(redactVisit),
+      balance_cents: can(req.user, 'billing:read') ? await req.store.billing.balanceOf(patient.id) : null,
+      reminders: (await req.store.reminders.forPatient(patient.id)).filter((m) => m.template_name !== 'balance' || can(req.user, 'billing:read')),
     });
   });
   router.put('/:id', allow('patients:write'), async (req, res) => {

@@ -1,10 +1,11 @@
 import { api } from '../api.js';
 import { openInvoiceForm, openPaymentForm } from '../components/invoice-form.js';
+import { openReminder } from '../components/reminder.js';
 import { h, icon, replace } from '../dom.js';
 import { instantClock, invoiceNo, money, mrn, plural, shortDate, STATUS } from '../format.js';
 import { go } from '../router.js';
 import { clinic, live } from '../state.js';
-import { confirm, empty, input, pill, printNode, report, segmented, toast } from '../ui.js';
+import { confirm, empty, input, pill, printLink, report, segmented, toast } from '../ui.js';
 
 const METHOD = { cash: 'Cash', card: 'Card', transfer: 'Bank transfer' };
 
@@ -35,10 +36,11 @@ export async function billingView(root) {
         h('div', null, h('strong', null, v.patient_name), h('p', { class: 'small muted' }, `${v.service_name ?? 'Visit'} with ${v.doctor_name}, ${shortDate(v.visit_date)}`)),
         h('button', { class: 'btn btn-primary', type: 'button', onClick: () => openInvoiceForm({ visit: v, onDone: (i) => go(`/billing/${i.id}`) }).catch(report) }, 'Create invoice')))));
       replace(table, data.invoices.length ? h('div', { class: 'table-wrap' }, h('table', null,
-        h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Invoice'), h('th', { scope: 'col' }, 'Patient'), h('th', { scope: 'col' }, 'Date'), h('th', { scope: 'col', class: 'right' }, 'Total'), h('th', { scope: 'col', class: 'right' }, 'Balance'), h('th', { scope: 'col' }, 'Status'))),
+        h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Invoice'), h('th', { scope: 'col' }, 'Patient'), h('th', { scope: 'col' }, 'Date'), h('th', { scope: 'col', class: 'right' }, 'Total'), h('th', { scope: 'col', class: 'right' }, 'Balance'), h('th', { scope: 'col' }, 'Status'), h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, 'Print')))),
         h('tbody', null, data.invoices.map((i) => h('tr', { class: 'row-link', onClick: (e) => { if (!e.target.closest('a')) go(`/billing/${i.id}`); } },
           h('td', { class: 'num' }, h('a', { class: 'name', href: `/billing/${i.id}` }, invoiceNo(i.number))), h('td', null, i.patient_name), h('td', { class: 'num nowrap' }, shortDate(i.issued_on)),
-          h('td', { class: 'num right' }, money(i.total_cents)), h('td', { class: 'num right' }, money(i.total_cents - i.paid_cents)), h('td', null, pill(i.status, STATUS[i.status]))))))) : empty('No invoices here', 'Change the filter, or create one from a finished visit.'));
+          h('td', { class: 'num right' }, money(i.total_cents)), h('td', { class: 'num right' }, money(i.total_cents - i.paid_cents)), h('td', null, pill(i.status, STATUS[i.status])),
+          h('td', { class: 'right' }, h('a', { class: 'btn btn-quiet btn-icon', href: `/print/invoice/${i.id}`, target: '_blank', rel: 'noopener', title: 'Print receipt', 'aria-label': `Print receipt ${invoiceNo(i.number)}` }, icon('print')))))))) : empty('No invoices here', 'Change the filter, or create one from a finished visit.'));
     } catch (error) { report(error); }
   }
   async function loadDrawer() {
@@ -82,7 +84,8 @@ export async function invoiceView(root, { id }) {
     const pay = (full) => openPaymentForm(invoice, { full, onDone: show });
     replace(root,
       h('header', { class: 'page-head' }, h('div', null, h('a', { class: 'back', href: '/billing' }, icon('left'), 'Billing'), h('div', { class: 'title-row' }, h('h1', null, invoiceNo(invoice.number)), pill(status, STATUS[status]))),
-        h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onClick: () => printNode(h('div', { class: 'print-page' }, document_())) }, icon('print'), 'Print'),
+        h('div', { class: 'actions' }, printLink('invoice', invoice.id, 'Print receipt'),
+          invoice.paid_cents < invoice.total_cents && h('button', { class: 'btn', type: 'button', onClick: () => openReminder({ patient: invoice.patient_id, template: 'balance' }).catch(report) }, icon('message'), 'Send reminder'),
           invoice.paid_cents === 0 && h('button', { class: 'btn', type: 'button', onClick: () => openInvoiceForm({ invoice, onDone: show }).catch(report) }, 'Edit'),
           invoice.paid_cents > 0 && h('button', { class: 'btn', type: 'button', onClick: askReverse }, 'Set to pending'),
           status !== 'paid' && h('button', { class: 'btn', type: 'button', onClick: () => pay(false) }, 'Part payment'), status !== 'paid' && h('button', { class: 'btn btn-primary', type: 'button', onClick: () => pay(true) }, 'Mark as paid'))),

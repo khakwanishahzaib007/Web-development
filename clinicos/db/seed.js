@@ -8,8 +8,8 @@ export const DEMO_SLUG = 'harbour-street';
 
 const STAFF = {
   owner: { role: 'owner', full_name: 'Nadia Rahman', email: 'owner@demo.clinic' },
-  gp: { role: 'doctor', full_name: 'Dr. Samuel Okafor', email: 'okafor@demo.clinic', specialty: 'General practice', work_start: '08:00', work_end: '18:00', work_days: '0,1,2,3,4,5,6' },
-  dentist: { role: 'doctor', full_name: 'Dr. Lena Fischer', email: 'fischer@demo.clinic', specialty: 'Dentistry', work_start: '08:00', work_end: '18:00', work_days: '0,1,2,3,4,5,6' },
+  gp: { role: 'doctor', full_name: 'Dr. Samuel Okafor', email: 'okafor@demo.clinic', specialty: 'General practice', credentials: 'MBBS, MRCGP. Reg. no. GP-48213', work_start: '08:00', work_end: '18:00', work_days: '0,1,2,3,4,5,6' },
+  dentist: { role: 'doctor', full_name: 'Dr. Lena Fischer', email: 'fischer@demo.clinic', specialty: 'Dentistry', credentials: 'DDS. Reg. no. DN-20377', work_start: '08:00', work_end: '18:00', work_days: '0,1,2,3,4,5,6' },
   desk: { role: 'receptionist', full_name: 'Marisol Vega', email: 'reception@demo.clinic' },
 };
 export const demoAccounts = () => Object.values(STAFF).map(({ role, full_name, email }) => ({ role, full_name, email }));
@@ -40,6 +40,19 @@ const PATIENTS = [
   ['Noah Lindqvist', '(555) 010-5023', '1968-03-29', 'male', 'A+', '12 Granary Wharf', ['Local anaesthetic (articaine)'], ['Pacemaker']],
   ['Olivia Brandt', '(555) 010-8167', '1990-11-13', 'female', null, '5 Chapel Street', [], []],
 ];
+// name, code, category, quantity, unit, reorder level, unit cost, days until expiry. Two are low, one expires soon.
+const INVENTORY = [
+  ['Nitrile gloves, medium', 'GLV-M', 'Protective wear', 34, 'box', 10, 850, 720],
+  ['Surgical masks, type IIR', 'MSK-2R', 'Protective wear', 4, 'box', 8, 620, 540],
+  ['Syringes, 5 ml', 'SYR-05', 'Injection', 260, 'piece', 100, 18, 900],
+  ['Hypodermic needles, 25G', 'NDL-25', 'Injection', 180, 'piece', 100, 12, 860],
+  ['Lidocaine 2% cartridges', 'ANA-LID', 'Anaesthesia', 45, 'cartridge', 20, 95, 21],
+  ['Composite resin, shade A2', 'RES-A2', 'Dental materials', 2, 'syringe', 3, 3400, 300],
+  ['Dental bibs', 'BIB-01', 'Dental materials', 320, 'piece', 100, 8, null],
+  ['Sterile gauze, 10 x 10 cm', 'GAU-10', 'Dressings', 48, 'pack', 15, 240, 1100],
+  ['Alcohol swabs', 'SWB-70', 'Cleaning', 22, 'box', 6, 310, 640],
+  ['Surface disinfectant, 5 L', 'DIS-5L', 'Cleaning', 5, 'bottle', 2, 2750, 410],
+];
 const rx = (drug, dose, frequency, duration, instructions = null) => ({ drug, dose, frequency, duration, instructions });
 const CASES = {
   sinusitis: { service: 'consult', reason: 'Blocked nose and facial pressure', diagnosis: 'Acute viral sinusitis', notes: 'Six days of congestion with frontal pressure. Afebrile. No purulent discharge, no orbital signs.\nAdvised saline rinses and fluids. Return if fever develops or symptoms pass 10 days.', prescriptions: [rx('Mometasone nasal spray', '50 mcg', 'Two sprays each nostril, once daily', '14 days')] },
@@ -67,7 +80,8 @@ const doctorFor = (serviceKey) => SERVICES[serviceKey].doctor ?? 'gp';
 
 async function createBase(db, timezone) {
   const clinicId = await createClinic(db, {
-    slug: DEMO_SLUG, name: 'Harbour Street Clinic', phone: '(555) 010-1000', address: '12 Harbour Street', timezone, is_demo: 1,
+    slug: DEMO_SLUG, name: 'Harbour Street Clinic', phone: '(555) 010-1000', address: '12 Harbour Street', timezone, is_demo: 1, country_code: '1',
+    footer_note: 'Thank you for visiting. Please bring this document to your next appointment.',
   });
   const store = createStore(db, clinicId);
   const password_hash = await hashPassword(DEMO_PASSWORD);
@@ -147,6 +161,16 @@ async function seedHistory(store, refs, deskId, today) {
   }
 }
 
+async function seedInventory(store, deskId, today, now) {
+  const at = (days) => new Date(now.getTime() - days * 864e5).toISOString();
+  for (const [index, [name, sku, category, quantity, unit, reorder_level, unit_cost, expires]] of INVENTORY.entries()) {
+    const id = await store.inventory.create({ name, sku, category, unit, reorder_level, unit_cost, expiry_date: expires === null ? null : addDays(today, expires) });
+    const used = 1 + (index % 4);
+    await store.inventory.move(id, { userId: deskId, type: 'restock', delta: quantity + used, note: 'Opening stock', at: at(20 - index) });
+    await store.inventory.move(id, { userId: deskId, type: 'usage', delta: -used, note: 'Used in clinic', at: at(4 - index / 10) });
+  }
+}
+
 /** Ten appointments around the present moment, one group per queue status. */
 async function seedToday(store, refs, deskId, clinicTime, now) {
   // Slot times stay inside opening hours even when the app is first started at night.
@@ -197,6 +221,7 @@ export function seedDemo(db, { timezone, now = new Date() }) {
     const refs = await loadRefs(store);
     const { id: deskId } = await db.get('SELECT id FROM users WHERE email = :email', { email: STAFF.desk.email });
     if (!existing) await seedHistory(store, refs, deskId, clinicTime.date);
+    if (!(await store.inventory.list()).length) await seedInventory(store, deskId, clinicTime.date, now);
     if (existing && (await store.appointments.forDay(clinicTime.date)).length) return 'already seeded';
     await seedToday(store, refs, deskId, clinicTime, now);
     return existing ? `added a schedule for ${clinicTime.date}` : `created (${PATIENTS.length} patients, 10 appointments for ${clinicTime.date})`;

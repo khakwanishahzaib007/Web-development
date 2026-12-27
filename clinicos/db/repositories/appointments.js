@@ -2,7 +2,8 @@ const SELECT = `
   SELECT a.*, p.full_name AS patient_name, p.mrn AS patient_mrn, p.phone AS patient_phone, p.email AS patient_email,
          p.allergies AS patient_allergies, p.flags AS patient_flags,
          u.full_name AS doctor_name, s.name AS service_name, s.price_cents AS service_price_cents,
-         v.id AS visit_id, i.id AS invoice_id, i.status AS invoice_status
+         v.id AS visit_id, i.id AS invoice_id, i.status AS invoice_status,
+         (SELECT MAX(m.created_at) FROM message_logs m WHERE m.clinic_id = a.clinic_id AND m.appointment_id = a.id) AS reminded_at
   FROM appointments a
   JOIN patients p ON p.clinic_id = a.clinic_id AND p.id = a.patient_id
   JOIN users u    ON u.clinic_id = a.clinic_id AND u.id = a.doctor_id
@@ -31,6 +32,11 @@ export const appointments = (t) => ({
          AND a.status IN ('scheduled', 'checked_in', 'in_consultation') ORDER BY a.appt_date, a.start_time`,
       { patientId, fromDate });
     return rows.map(parse);
+  },
+  async lastMissed(patientId, fromDate) {
+    return parse(await t.get(
+      `${SELECT} WHERE a.clinic_id = :clinicId AND a.patient_id = :patientId AND a.appt_date >= :fromDate AND a.status = 'no_show'
+       ORDER BY a.appt_date DESC, a.start_time DESC LIMIT 1`, { patientId, fromDate }));
   },
   /** Bookings that hold a slot. Walk-ins are seen in token order and hold none. */
   busy: (doctorId, date) => t.all(

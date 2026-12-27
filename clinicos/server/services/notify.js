@@ -1,9 +1,8 @@
+import { clock, longDate } from '../lib/format.js';
 import { clinicNow, instantAt } from '../lib/time.js';
 import { makeToken } from '../lib/signed-link.js';
 
 const escape = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const longDate = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-const clock = (time) => new Date(`2000-01-01T${time}:00Z`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
 
 /** One plain layout for every message, as text and as HTML that mail apps render alike. */
 function compose({ subject, heading, lines, action, footer }) {

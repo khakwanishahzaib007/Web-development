@@ -1,18 +1,23 @@
+import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { allow, createAuth } from './auth.js';
 import { createEvents } from './lib/events.js';
+import { demoGuard } from './demo.js';
 import { HttpError } from './lib/errors.js';
 import { adminRoutes } from './routes/admin.js';
 import { analyticsRoutes } from './routes/analytics.js';
 import { authRoutes } from './routes/auth.js';
 import { billingRoutes } from './routes/billing.js';
+import { inventoryRoutes } from './routes/inventory.js';
 import { manageRoutes } from './routes/manage.js';
 import { patientRoutes } from './routes/patients.js';
+import { printRoutes } from './routes/print.js';
 import { publicBookingRoutes } from './routes/public-booking.js';
 import { queueRoutes } from './routes/queue.js';
+import { reminderRoutes } from './routes/reminders.js';
 import { visitRoutes } from './routes/visits.js';
 import { createNotifier } from './services/notify.js';
 
@@ -22,6 +27,20 @@ export function createApp({ db, config, mailer }) {
   const app = express();
   app.set('trust proxy', config.trustProxy);
   app.disable('x-powered-by');
+  // For hosts whose edge puts the visitor's address in a header of its own. Only
+  // safe where every request passes through that edge, which then overwrites it.
+  if (config.clientIpHeader) {
+    app.use((req, _res, next) => {
+      const address = req.headers[config.clientIpHeader];
+      if (isIP(address ?? '')) Object.defineProperty(req, 'ip', { value: address, configurable: true });
+      next();
+    });
+  }
+  /** For the host: can this copy serve requests, database included? */
+  app.get('/healthz', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { await db.get('SELECT 1 AS ok'); res.json({ ok: true }); } catch (error) { console.error('[health]', error); res.status(503).json({ ok: false }); }
+  });
   app.use(helmet({
     contentSecurityPolicy: {
       useDefaults: false,
@@ -39,7 +58,7 @@ export function createApp({ db, config, mailer }) {
     skip: () => !config.rateLimits,
     handler: () => { throw new HttpError(429, message); },
   });
-  const events = createEvents();
+  const events = createEvents({ streamMinutes: config.streamMinutes });
   const auth = createAuth({ db, config });
   const notify = createNotifier({ mailer });
   const context = {
@@ -58,7 +77,8 @@ export function createApp({ db, config, mailer }) {
     if (!['GET', 'HEAD'].includes(req.method) && !req.is('application/json')) throw new HttpError(415, 'Send JSON.');
     next();
   });
-  api.use(express.json({ limit: '200kb' }));
+  api.use(express.json({ limit: '300kb' })); // room for a clinic logo
+  if (config.publicDemo) api.use(demoGuard(db));
   api.use('/auth', authRoutes(context));
   api.use('/public', publicBookingRoutes(context));
   api.use('/manage', manageRoutes(context));
@@ -67,6 +87,9 @@ export function createApp({ db, config, mailer }) {
   api.use('/patients', patientRoutes());
   api.use('/visits', visitRoutes(context));
   api.use('/billing', billingRoutes(context));
+  api.use('/inventory', inventoryRoutes(context));
+  api.use('/reminders', reminderRoutes(context));
+  api.use('/print', printRoutes());
   api.use('/admin', adminRoutes(context));
   api.use('/analytics', analyticsRoutes());
   api.use(queueRoutes(context));
@@ -83,6 +106,7 @@ export function createApp({ db, config, mailer }) {
 
   app.use(express.static(PUBLIC, { index: false }));
   app.get('/book/:slug', (_req, res) => res.sendFile('book.html', { root: PUBLIC }));
+  app.get('/print/:document/:id', (_req, res) => res.sendFile('print.html', { root: PUBLIC }));
   app.get('/appointment', (_req, res) => res.sendFile('appointment.html', { root: PUBLIC }));
   // Every other extensionless path is a screen of the staff app, routed in the browser.
   app.use((req, res) => {

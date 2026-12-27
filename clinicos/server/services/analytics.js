@@ -1,4 +1,5 @@
 import { addDays, minutesBetween, toMinutes, weekday } from '../lib/time.js';
+import { expiryLimit } from './stock.js';
 
 /** Total length of possibly overlapping [from, to] intervals, in minutes. */
 export function mergedMinutes(intervals) {
@@ -12,7 +13,7 @@ export function mergedMinutes(intervals) {
 }
 const average = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
 
-export async function dailyAnalytics(store, date, now = new Date()) {
+export async function dailyAnalytics(store, clinic, date, now = new Date()) {
   const appointments = (await store.appointments.forDay(date)).filter((a) => a.status !== 'cancelled');
   const payments = await store.billing.paymentsOn(date);
   const billed = await store.billing.billedOn(date);
@@ -49,6 +50,7 @@ export async function dailyAnalytics(store, date, now = new Date()) {
   const collected = new Map((await store.billing.collectedByDay(from, date)).map((r) => [r.date, Number(r.total_cents)]));
   return {
     date,
+    low_stock: await store.inventory.low(), expiring_items: await store.inventory.expiringBy(expiryLimit(clinic)),
     revenue_cents: payments.reduce((sum, p) => sum + p.amount_cents, 0),
     billed_cents: billed.total_cents,
     outstanding_cents: billed.outstanding_cents,

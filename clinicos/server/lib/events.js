@@ -4,7 +4,7 @@
  * permission-checked API. In-process: with several app servers, back this with
  * PostgreSQL LISTEN/NOTIFY.
  */
-export function createEvents() {
+export function createEvents({ streamMinutes = 15 } = {}) {
   const clinics = new Map();
   return {
     subscribe(clinicId, req, res) {
@@ -16,7 +16,7 @@ export function createEvents() {
       listeners.add(res);
       const heartbeat = setInterval(() => res.write(': keep-alive\n\n'), 25_000);
       // Reconnecting re-runs the session check, so a stream cannot outlive a sign-out for long.
-      const recycle = setTimeout(() => res.end(), 15 * 60_000);
+      const recycle = setTimeout(() => res.end(), streamMinutes * 60_000);
       res.on('close', () => {
         clearInterval(heartbeat);
         clearTimeout(recycle);

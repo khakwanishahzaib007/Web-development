@@ -5,6 +5,7 @@ Stage 1: core architecture, sign-in and roles, patient records, live queue and c
 Stage 2: clinic registration, staff invitations and administration, services and clinic settings.
 Stage 3: audit log, two-factor sign-in, screen lock, encryption at rest, backups.
 Stage 4: email, with confirmations, reminders, invitations and password resets.
+Stage 5: printable prescriptions and receipts, inventory, WhatsApp and SMS reminders, clinic branding.
 
 ## Run it
 
@@ -28,6 +29,37 @@ The patient booking page is at `/book/harbour-street`. Press `?` in the app for 
 
 `npm test` runs the API suite on in-memory databases. `npm run db:reset` deletes the development database. Settings are listed in `.env.example`.
 
+## Public demo
+
+`api/index.js` and `vercel.json` run a shared demo on Vercel, with this folder as the project's root directory and `JWT_SECRET` and `DATA_KEY` set. It keeps everything in memory: entries disappear whenever the host restarts it, two people may briefly see different data, and accounts and settings are locked. **Never use it for a real clinic.** A real installation is a server that stays on and has a disk, running `npm start`.
+
+## Running on Render
+
+Two files at the top of the repository describe the services. In Render: *New*, *Blueprint*, pick this repository, and choose the file under *Blueprint Path*.
+
+| File | What it creates | Cost |
+|---|---|---|
+| `render-demo.yaml` | The shared demo, as one server. Unlike the Vercel version, everyone sees the same data | Free plan, but it sleeps when unused. `plan: starter` keeps it awake |
+| `render.yaml` | A real installation: a server that stays on, and a disk | Paid server plan plus the disk |
+
+**A real installation, step by step**
+
+1. Choose `region` in `render.yaml` before the first deploy. It cannot be changed later.
+2. Create a private bucket for backups with another company or region. Its key may read and write, but not delete. Set the bucket to expire files after, say, 90 days.
+3. Create the Blueprint. Render asks for the email and backup settings; `APP_URL` can stay empty until you have your own domain.
+4. **Copy `DATA_KEY` from the service's Environment page into a password manager.** Without it, neither the database nor any backup can be read.
+5. Open the site, register your clinic, then set `SIGNUPS_OPEN` to `false`.
+6. In the logs, look for `off-site backups: on` and `[backup] copied … off-site`.
+7. Add your domain in Render, then set `APP_URL` to it.
+8. Check that the audit log shows your own internet address, not one starting with `10.`.
+9. Practise a restore, below, before entering a real patient.
+
+Updates deploy when `main` changes and the tests pass. Each one means a short interruption, because only one copy can use the disk.
+
+**Restoring on Render.** Set `RESTORE_BACKUP` to a backup's file name and save; the restart restores it, from the disk or from off-site storage. The database it replaces is kept beside it. Remove the setting afterwards. `npm run backup:list` in the service's shell lists the names.
+
+`/healthz` answers 200 when the server and its database work.
+
 ## Structure
 
 ```
@@ -49,6 +81,8 @@ tests/     workflow, tenant isolation, roles, booking races, money
 | Read notes and prescriptions | yes | yes | no |
 | Write notes and prescriptions | own visits, if they see patients | own visits | no |
 | Billing and cash drawer | yes | no | yes |
+| Inventory | yes | no | yes |
+| Send reminders | yes | yes, without balances | yes |
 | Performance dashboard | yes | no | no |
 | Staff, services, clinic settings, audit log | yes | no | no |
 
@@ -63,6 +97,12 @@ npm run reset-link -- owner@example.com
 Add `--clear-two-factor` if they also lost their phone and recovery codes.
 
 **Queue**: Scheduled → Checked in → In consultation → Completed, plus No-show and Cancelled. Tokens are issued in arrival order at check-in. Starting a consultation opens a visit, so every consultation can be documented and billed. Changes reach other open screens through server-sent events, which carry no patient data.
+
+**Documents** are at `/print/prescription/:visitId` and `/print/invoice/:invoiceId`: one A4 page each, saved as PDF from the browser's print dialog. Long ones shrink by up to 30% to stay on one page, then run on. They take the logo, accent colour, contact details and footer note from Settings, Clinic. A prescription leaves out the diagnosis and notes. Reception cannot open prescriptions.
+
+**Inventory** quantities only change through a restock, a deduction or a corrected count, each written to `inventory_transactions` in the same step, so an item's quantity always equals the sum of its history. Items are removed, not deleted.
+
+**WhatsApp and SMS** messages are written by ClinicOS and sent by a person. *Send via WhatsApp* opens WhatsApp with the text filled in; *Copy SMS text* puts it on the clipboard. `message_logs` records `opened`, because the app cannot see whether it was then sent; staff can mark it `sent`. The *Reminder sent* badge appears from the first log entry. Local phone numbers need a country code in Settings, Reminders. These are separate from the automatic email reminders.
 
 **Money** is stored as integer hundredths, so three-decimal currencies such as KWD are not offered. The currency is fixed once a clinic has an invoice. Payments are append-only: setting an invoice back to Pending adds offsetting entries dated today.
 
@@ -102,9 +142,9 @@ Entries are chained with a key kept outside the database, so editing, inserting 
 
 **Screen lock.** After 15 minutes without input, or on pressing `L`, the session ends on the server and the screen is covered. Signing back in returns to the same place with unsaved notes intact.
 
-**Encryption at rest** (AES-256-GCM). Encrypted: visit reasons, diagnoses, notes, prescriptions, allergies, flags, and patients' email, address, date of birth and blood group. **Not encrypted**, because they are searched, linked or added up: patient names, phone numbers, appointment times, services and invoices. Use an encrypted disk for those. Records from earlier versions are encrypted at the next start.
+**Encryption at rest** (AES-256-GCM). Encrypted: visit reasons, diagnoses, notes, prescriptions, allergies, flags, reminder texts, and patients' email, address, date of birth and blood group. **Not encrypted**, because they are searched, linked or added up: patient names, phone numbers, appointment times, services and invoices. Use an encrypted disk for those. Records from earlier versions are encrypted at the next start.
 
-**Backups.** One is made daily while the app runs, encrypted whole, read back and checked, and the newest 14 are kept in `BACKUP_DIR`. Put that on another machine or a synced folder. A failed backup is logged with `[backup] FAILED`; watch for it.
+**Backups.** One is made daily while the app runs, encrypted whole, read back and checked, and the newest 14 are kept in `BACKUP_DIR`. With the `BACKUP_S3_…` settings, each one is also copied to S3-compatible storage; a failed copy is retried hourly. A failed backup is logged with `[backup] FAILED`; watch for it.
 
 ```bash
 npm run backup
@@ -132,7 +172,7 @@ Restoring needs the app stopped, checks the file first, and keeps the database i
 1. Set `NODE_ENV=production`, `JWT_SECRET` and `DATA_KEY`. The app refuses to start without the last two. Production does not create the demo clinic.
 2. Serve over HTTPS, and set `TRUST_PROXY` behind a proxy, or every audit entry shows the proxy's address.
 3. Set up email, then send yourself a test from Settings, Email. Your mail provider handles patient addresses and appointment times, so you may need a data-processing agreement with it (in the US, a BAA).
-4. Use an encrypted disk, send backups to another machine, and practise a restore.
+4. Use an encrypted disk, set up off-site backups, and practise a restore.
 5. Have someone independent review the security, and check the health-privacy law where you operate (HIPAA, GDPR or local equivalents). This software alone does not make a clinic compliant.
 
-Not built yet: moving a doctor's appointments to a colleague, holidays and time off, data export or erasure for a patient, retention rules, SMS, moving an appointment from the email link (patients cancel and rebook), tax on invoices, subscription billing for clinics. Prescriptions are **not** checked against allergies; allergies are only displayed beside the builder.
+Not built yet: moving a doctor's appointments to a colleague, holidays and time off, data export or erasure for a patient, retention rules, automatic SMS or WhatsApp sending, stock deducted automatically by a treatment, moving an appointment from the email link (patients cancel and rebook), tax on invoices, subscription billing for clinics. Prescriptions are **not** checked against allergies; allergies are only displayed beside the builder.

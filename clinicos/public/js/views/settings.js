@@ -4,8 +4,9 @@ import { h, icon, replace } from '../dom.js';
 import { clock, fromCents, money, toCents } from '../format.js';
 import { currencies, timezones } from '../locale.js';
 import { me } from '../state.js';
-import { busy, clearErrors, confirm, empty, field, input, notice, openForm, openMenu, pill, report, select, showErrors, toast } from '../ui.js';
+import { busy, clearErrors, confirm, empty, field, input, notice, openForm, openMenu, pill, report, select, showErrors, textarea, toast } from '../ui.js';
 import { emailTab } from './email-settings.js';
+import { remindersTab } from './reminder-settings.js';
 import { securityTab } from './security.js';
 
 const ROLES = [['doctor', 'Doctor'], ['receptionist', 'Reception'], ['owner', 'Owner']];
@@ -16,7 +17,7 @@ const ROLE_HINT = {
   owner: 'Full access, including billing, performance and these settings.',
 };
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
-const TABS = [['staff', 'Staff'], ['services', 'Services'], ['clinic', 'Clinic'], ['email', 'Email'], ['security', 'Security']];
+const TABS = [['staff', 'Staff'], ['services', 'Services'], ['clinic', 'Clinic'], ['reminders', 'Reminders'], ['email', 'Email'], ['security', 'Security']];
 const check = (name, label, checked, props = {}) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name, checked, ...props }), h('span', null, label));
 const days = (list) => DAYS.filter(([n]) => list.split(',').includes(String(n))).map(([, d]) => d).join(', ');
 
@@ -26,7 +27,7 @@ export async function settingsView(root, { tab = 'staff' }) {
   const actions = h('div', { class: 'actions' });
   replace(root, h('header', { class: 'page-head' }, h('h1', null, 'Settings'), actions),
     h('nav', { class: 'tabs', 'aria-label': 'Settings' }, TABS.map(([key, label]) => h('a', { href: `/settings/${key}`, 'aria-current': key === tab ? 'page' : null }, label))), body);
-  await { staff: staffTab, services: servicesTab, clinic: clinicTab, email: emailTab, security: securityTab }[tab](body, actions);
+  await { staff: staffTab, services: servicesTab, clinic: clinicTab, reminders: remindersTab, email: emailTab, security: securityTab }[tab](body, actions);
   return { title: 'Settings' };
 }
 
@@ -51,7 +52,7 @@ function staffForm(person, onSaved) {
   const practises = check('practises', 'Sees patients', Boolean(person?.practises));
   const shift = (person?.work_days ?? '1,2,3,4,5').split(',');
   const daysError = h('p', { class: 'field-error', id: 'work-days-error', hidden: true });
-  const hours = h('div', { class: 'form-grid span-2' }, field('Specialty', input('specialty', { value: person?.specialty }), { optional: true, span: true }),
+  const hours = h('div', { class: 'form-grid span-2' }, field('Specialty', input('specialty', { value: person?.specialty }), { optional: true }), field('Credentials', input('credentials', { value: person?.credentials, placeholder: 'MBBS, FCPS. Reg. no. 12345' }), { optional: true, hint: 'Printed on prescriptions.' }),
     field('Starts at', input('work_start', { type: 'time', value: person?.work_start ?? '09:00' })), field('Finishes at', input('work_end', { type: 'time', value: person?.work_end ?? '17:00' })),
     h('fieldset', { class: 'field span-2' }, h('legend', { class: 'legend' }, 'Working days'), h('div', { class: 'day-picks' }, DAYS.map(([n, label], i) => h('label', { class: 'choice' },
       h('input', { type: 'checkbox', name: 'work_days', id: i ? null : 'work-days', value: n, checked: shift.includes(String(n)) }), h('span', null, label)))), daysError));
@@ -70,7 +71,7 @@ function staffForm(person, onSaved) {
     async onSubmit(form) {
       const value = (n) => form.elements[n].value;
       const payload = {
-        full_name: value('full_name'), email: value('email'), role: role.value, practises: practises.querySelector('input').checked, specialty: value('specialty'),
+        full_name: value('full_name'), email: value('email'), role: role.value, practises: practises.querySelector('input').checked, specialty: value('specialty'), credentials: value('credentials'),
         work_start: value('work_start'), work_end: value('work_end'), work_days: [...form.querySelectorAll('[name=work_days]:checked')].map((el) => Number(el.value)),
       };
       const saved = person ? await api.put(`/admin/staff/${person.id}`, payload) : await api.post('/admin/staff', payload);
@@ -170,6 +171,17 @@ async function servicesTab(body, actions) {
 async function clinicTab(body) {
   const c = await api.get('/admin/clinic');
   const button = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save clinic');
+  let logo = c.logo_url;
+  const file = h('input', { type: 'file', name: 'logo_url', accept: 'image/png,image/jpeg,image/webp', class: 'input', onChange: async () => {
+    if (!file.files[0]) return;
+    try { logo = await shrinkLogo(file.files[0]); drawLogo(); } catch { toast('That file could not be read as an image. Use a PNG, JPEG or WebP.', { error: true }); }
+    file.value = '';
+  } });
+  const preview = h('div', { class: 'logo-preview' });
+  const drawLogo = () => replace(preview, logo ? [h('img', { src: logo, alt: 'Your logo' }), h('button', { class: 'btn', type: 'button', onClick: () => { logo = null; drawLogo(); } }, 'Remove logo')] : h('p', { class: 'muted small' }, 'No logo. Documents show the clinic’s name.'));
+  drawLogo();
+  const symbol = h('span');
+  const showSymbol = () => { symbol.textContent = `Shown as ${new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.value, currencyDisplay: 'narrowSymbol' }).format(1250)}.${c.currency_locked ? ' Fixed once the first invoice exists.' : ''}`; };
   const currency = select('currency', currencies(), { value: c.currency, disabled: c.currency_locked });
   const form = h('form', { class: 'panel pad stack narrow-form', novalidate: true, onSubmit: (event) => {
     event.preventDefault();
@@ -177,14 +189,29 @@ async function clinicTab(body) {
     busy(button, async () => {
       try {
         const f = form.elements;
-        await api.put('/admin/clinic', { name: f.name.value, phone: f.phone.value, address: f.address.value, timezone: f.timezone.value, currency: currency.value });
+        await api.put('/admin/clinic', { name: f.name.value, phone: f.phone.value, address: f.address.value, timezone: f.timezone.value, currency: currency.value, brand_color: f.brand_color.value, footer_note: f.footer_note.value, logo_url: logo });
         toast('Clinic saved.');
         dispatchEvent(new Event('session-changed'));
       } catch (error) { showErrors(form, error); }
     });
   } }, notice(), field('Clinic name', input('name', { value: c.name })), h('div', { class: 'form-grid' }, field('Phone', input('phone', { type: 'tel', value: c.phone }), { optional: true }), field('Address', input('address', { value: c.address }), { optional: true }),
-    field('Time zone', select('timezone', timezones(), { value: c.timezone })), field('Currency', currency, { hint: c.currency_locked ? 'Fixed once the first invoice exists.' : null })),
+    field('Time zone', select('timezone', timezones(), { value: c.timezone })), field('Currency', currency, { hint: symbol })),
+  h('h2', null, 'Prescriptions and receipts'),
+  h('div', { class: 'form-grid' }, field('Logo', file, { hint: 'PNG, JPEG or WebP.' }), field('Accent colour', input('brand_color', { type: 'color', value: c.brand_color, class: 'input colour' })), h('div', { class: 'span-2' }, preview),
+    field('Footer note', textarea('footer_note', { value: c.footer_note, rows: 2, maxlength: 300, placeholder: 'Printed at the foot of every document' }), { optional: true, span: true })),
   h('p', { class: 'small muted' }, 'Phone and address appear on your booking page, invoices and prescriptions.'),
   h('p', null, 'Booking page: ', h('a', { href: `/book/${c.slug}`, target: '_blank' }, `${location.host}/book/${c.slug}`)), button);
+  currency.addEventListener('change', showSymbol);
+  showSymbol();
   replace(body, form);
+}
+
+/** Prints sharply at 40 mm wide, and stays small enough to live in the clinic’s settings. */
+async function shrinkLogo(file) {
+  const image = await createImageBitmap(file);
+  const scale = Math.min(1, 560 / image.width, 280 / image.height);
+  const canvas = h('canvas', { width: Math.max(1, Math.round(image.width * scale)), height: Math.max(1, Math.round(image.height * scale)) });
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  const png = canvas.toDataURL('image/png');
+  return png.length < 180_000 ? png : canvas.toDataURL('image/webp', 0.85);
 }

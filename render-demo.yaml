@@ -1,0 +1,23 @@
+# The shared public demo on Render: one server, made-up data, no disk, no secrets.
+# On the free plan it sleeps when unused and takes a while to wake. "starter" keeps it awake.
+services:
+  - type: web
+    name: clinicos-demo
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: clinicos
+    buildCommand: npm ci --omit=dev
+    startCommand: node server/demo-server.js
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      - key: DEMO_TIMEZONE
+        value: UTC
