@@ -1,12 +1,11 @@
 /**
  * Pushes "something changed" to every open screen of one clinic. Messages carry
  * a topic only, never patient data; the client re-reads through the normal,
- * permission-checked API. In-process: with several app servers, back this with
- * PostgreSQL LISTEN/NOTIFY.
+ * permission-checked API. In-process: with several app servers, set
+ * LIVE_POLL_SECONDS so screens ask /api/changes instead.
  */
 export function createEvents({ streamMinutes = 15 } = {}) {
   const clinics = new Map();
-  const versions = new Map();
   return {
     subscribe(clinicId, req, res) {
       res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
@@ -25,10 +24,7 @@ export function createEvents({ streamMinutes = 15 } = {}) {
         if (!listeners.size) clinics.delete(clinicId);
       });
     },
-    /** Goes up with every change, for screens that ask now and then instead of holding a connection. */
-    version: (clinicId) => versions.get(clinicId) ?? 0,
     publish(clinicId, topic) {
-      versions.set(clinicId, (versions.get(clinicId) ?? 0) + 1);
       for (const res of clinics.get(clinicId) ?? []) res.write(`event: change\ndata: ${JSON.stringify({ topic })}\n\n`);
     },
     close() {

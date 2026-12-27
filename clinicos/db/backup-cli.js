@@ -12,6 +12,7 @@ const [command, file] = process.argv.slice(2);
 const config = loadConfig();
 const cipher = createCipher(config.dataKeys);
 try {
+  if (config.databaseUrl) throw new Error('These backups are for SQLite. Back PostgreSQL up with your provider’s backups or pg_dump.');
   if (command === 'backup') {
     if (!existsSync(config.databaseFile)) throw new Error(`There is no database at ${config.databaseFile}.`);
     const db = openSqlite(config.databaseFile, { cipher });

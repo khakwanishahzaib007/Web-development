@@ -30,7 +30,7 @@ export function tenantDb(db, clinicId) {
   const run = scoped('run');
   return {
     clinicId, all, get, run,
-    tx: db.tx,
+    tx: (fn) => db.tx(fn, clinicId),
     /** Table and column names come from code, never from a request. */
     async insert(table, row) {
       const record = sealRow(db.cipher, table, { id: db.newId?.() ?? randomUUID(), ...row }, clinicId);
@@ -58,7 +58,7 @@ export function createStore(db, clinicId) {
   const t = tenantDb(db, clinicId);
   return {
     clinicId,
-    tx: db.tx,
+    tx: (fn) => db.tx(fn, clinicId),
     patients: patients(t),
     appointments: appointments(t),
     visits: visits(t),

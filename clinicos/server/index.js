@@ -1,7 +1,7 @@
 import { restoreOnce, scheduleBackups } from '../db/backup.js';
 import { createCipher } from '../db/cipher.js';
-import { openSqlite } from '../db/client.js';
 import { migrate } from '../db/migrate.js';
+import { openDatabase } from '../db/open.js';
 import { sealExisting } from '../db/sealed.js';
 import { seedDemo } from '../db/seed.js';
 import { createApp } from './app.js';
@@ -11,8 +11,10 @@ import { createDelivery } from './services/delivery.js';
 
 const config = loadConfig();
 const cipher = createCipher(config.dataKeys);
+if (config.restoreBackup && config.databaseUrl) throw new Error('RESTORE_BACKUP is for SQLite. Restore PostgreSQL through your provider or pg_restore.');
 if (config.restoreBackup) await restoreOnce(cipher, config.restoreBackup, config.databaseFile, config.backups);
-const db = openSqlite(config.databaseFile, { cipher });
+const db = await openDatabase(config, { cipher });
+console.log(`[startup] database: ${config.databaseUrl ? 'PostgreSQL' : config.databaseFile}`);
 
 const { total, ran } = await migrate(db);
 console.log(`[startup] migrations: ${ran.length ? `applied ${ran.join(', ')}` : 'up to date'} (${total} total)`);
@@ -31,8 +33,13 @@ if (problems.length) {
 }
 console.log('[startup] integrity check: ok');
 
-console.log(`[startup] off-site backups: ${config.backups.offsite ? 'on' : 'OFF, backups stay on this machine only'}`);
-const stopBackups = scheduleBackups(db, config.backups);
+let stopBackups = async () => {};
+if (config.databaseUrl) {
+  console.log('[startup] backups: NOT made by ClinicOS on PostgreSQL. Turn on your provider’s backups.');
+} else {
+  console.log(`[startup] off-site backups: ${config.backups.offsite ? 'on' : 'OFF, backups stay on this machine only'}`);
+  stopBackups = scheduleBackups(db, config.backups);
+}
 const mailer = createMailer(config.mail);
 const { app, events, notify } = createApp({ db, config, mailer });
 const delivery = createDelivery({ db, mailer, notify });

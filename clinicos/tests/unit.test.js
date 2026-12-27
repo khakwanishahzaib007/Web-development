@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openSqlite } from '../db/client.js';
+import { toPositional } from '../db/postgres.js';
+import { openTestDb } from './helpers.js';
 import { mergedMinutes } from '../server/services/analytics.js';
 import { addDays, clinicNow } from '../server/lib/time.js';
 
@@ -17,7 +18,7 @@ test('overlapping consultations are not counted twice', () => {
 });
 
 test('many transactions at once each run alone, and undo only themselves', async () => {
-  const db = openSqlite(':memory:', {});
+  const db = await openTestDb(':memory:', {});
   await db.exec('CREATE TABLE c (n INTEGER); INSERT INTO c VALUES (0)');
   const n = async () => (await db.get('SELECT n FROM c')).n;
   await Promise.all(Array.from({ length: 50 }, () => db.tx(async () => {
@@ -35,7 +36,7 @@ test('many transactions at once each run alone, and undo only themselves', async
 });
 
 test('work outside a transaction is not swept into its rollback', async () => {
-  const db = openSqlite(':memory:', {});
+  const db = await openTestDb(':memory:', {});
   await db.exec('CREATE TABLE t (n INTEGER)');
   const failing = db.tx(async () => {
     await db.run('INSERT INTO t VALUES (1)');
@@ -48,4 +49,8 @@ test('work outside a transaction is not swept into its rollback', async () => {
   await outside;
   assert.deepEqual(await db.all('SELECT n FROM t'), [{ n: 3 }]);
   await db.close();
+});
+
+test('named parameters become numbered ones, and nothing else changes', () => {
+  assert.deepEqual(toPositional(`SELECT 'a:' || x FROM t WHERE a = :one AND b = :two AND c > :one`), { text: `SELECT 'a:' || x FROM t WHERE a = $1 AND b = $2 AND c > $1`, names: ['one', 'two'] });
 });

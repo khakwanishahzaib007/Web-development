@@ -84,7 +84,7 @@ export function createApp({ db, config, mailer }) {
   api.use('/public', publicBookingRoutes(context));
   api.use('/manage', manageRoutes(context));
   api.use(auth.requireUser, auth.requireTwoFactor);
-  api.get('/changes', allow('queue:read'), (req, res) => res.json({ version: events.version(req.clinic.id) }));
+  api.get('/changes', allow('queue:read'), async (req, res) => res.json({ version: await req.store.audit.version() }));
   api.get('/events', allow('queue:read'), (req, res) => events.subscribe(req.clinic.id, req, res));
   api.use('/patients', patientRoutes());
   api.use('/visits', visitRoutes(context));
@@ -99,6 +99,8 @@ export function createApp({ db, config, mailer }) {
   api.use(() => { throw new HttpError(404, 'Not found.'); });
   api.use((error, _req, res, next) => {
     if (res.headersSent) return next(error);
+    // PostgreSQL: two requests on different servers collided. Nothing was saved, so trying again is safe.
+    if (['23505', '40P01'].includes(error.code)) error = new HttpError(409, 'Someone else changed this at the same moment. Try again.');
     const status = error.status ?? 500;
     if (status >= 500) console.error(error);
     const message = status >= 500 ? 'Something went wrong on our side. Try again.'

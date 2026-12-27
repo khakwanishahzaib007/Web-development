@@ -41,7 +41,7 @@ test('the data layer itself refuses unscoped and cross-clinic writes', async () 
   await assert.rejects(rival.store.appointments.create({
     patient_id: stranger.id, doctor_id: rival.doctorId, service_id: rival.serviceId, appt_date: '2030-01-01', start_time: '09:00',
     duration_min: 15, status: 'scheduled', source: 'staff',
-  }), /FOREIGN KEY/);
+  }), /foreign key/i);
 });
 
 test('each role reaches only what it should', async () => {

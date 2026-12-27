@@ -1,5 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import { createCipher } from '../db/cipher.js';
 import { openSqlite } from '../db/client.js';
+import { openPostgres } from '../db/postgres.js';
 import { createClinic } from '../db/directory.js';
 import { migrate } from '../db/migrate.js';
 import { DEMO_PASSWORD, seedDemo } from '../db/seed.js';
@@ -8,8 +10,24 @@ import { createApp } from '../server/app.js';
 import { createDelivery } from '../server/services/delivery.js';
 import { hashPassword } from '../server/lib/passwords.js';
 
+const SERVER = process.env.TEST_DATABASE_URL;
+
+/** With TEST_DATABASE_URL set, an empty PostgreSQL database of the test's own, removed on close. */
+export async function newPostgres(options) {
+  const admin = openPostgres(SERVER, { poolSize: 1 });
+  const name = `clinicos_test_${randomBytes(6).toString('hex')}`;
+  await admin.exec(`CREATE DATABASE ${name}`);
+  const url = Object.assign(new URL(SERVER), { pathname: `/${name}` }).href;
+  const db = openPostgres(url, options);
+  const close = db.close;
+  return Object.assign(db, { url, close: async () => { await close(); await admin.exec(`DROP DATABASE ${name} WITH (FORCE)`); await admin.close(); } });
+}
+/** Tests that look inside the database file name one, and always use SQLite. */
+export const openTestDb = (file, options) => (SERVER && file === ':memory:' ? newPostgres(options) : openSqlite(file, options));
+export const onPostgres = Boolean(SERVER);
+
 export async function startApp({ rateLimits = false, signupsOpen = true, file = ':memory:', mailMode = 'memory' } = {}) {
-  const db = openSqlite(file, { cipher: createCipher([Buffer.alloc(32, 7)]) });
+  const db = await openTestDb(file, { cipher: createCipher([Buffer.alloc(32, 7)]) });
   await migrate(db);
   await seedDemo(db, { timezone: 'America/New_York' });
   const sent = [];

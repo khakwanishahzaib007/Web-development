@@ -29,7 +29,7 @@ export function reminderRoutes({ events }) {
   router.post('/:id/sent', async (req, res) => {
     const log = await req.store.reminders.find(req.params.id);
     if (!log) throw notFound('Message');
-    await req.store.reminders.markSent(log.id);
+    await req.recorded('reminder.sent', () => req.store.reminders.markSent(log.id), () => ({ patient_id: log.patient_id }));
     events.publish(req.clinic.id, 'queue');
     res.json({ ok: true });
   });
