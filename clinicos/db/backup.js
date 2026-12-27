@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { chmod, mkdir, open, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { chmod, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip, createGzip } from 'node:zlib';
 import { openSqlite } from './client.js';
@@ -90,15 +90,50 @@ export async function restoreBackup(cipher, file, target) {
   }
 }
 
+/** Finds a backup by file name, on this machine first and then in off-site storage. */
+export async function fetchBackup(name, { dir, offsite }) {
+  if (!NAME.test(name)) throw new Error(`"${name}" is not a backup name. They look like clinicos-2026-01-31T020000Z.backup`);
+  const file = join(dir, name);
+  if ((await listBackups(dir)).includes(file)) return file;
+  if (!offsite) throw new Error(`${name} is not in ${dir}, and no off-site storage is set up.`);
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  try { await offsite.download(name, `${file}.partial`); await rename(`${file}.partial`, file); } finally { await rm(`${file}.partial`, { force: true }); }
+  return file;
+}
+
+/**
+ * For hosts where nobody can run a command while the app is stopped: restores
+ * the named backup as the app starts. A marker remembers that it was done, so
+ * leaving the setting in place does not undo later work at every restart.
+ */
+export async function restoreOnce(cipher, name, databaseFile, backups, log = console) {
+  const marker = `${databaseFile}.restored-from`;
+  if ((await readFile(marker, 'utf8').catch(() => '')) === name) {
+    log.log(`[restore] ${name} was already restored. RESTORE_BACKUP can be removed.`);
+    return false;
+  }
+  const kept = await restoreBackup(cipher, await fetchBackup(name, backups), databaseFile);
+  await writeFile(marker, name);
+  log.log(`[restore] restored ${name}.${kept ? ` The previous database is kept at ${kept}` : ''}`);
+  return true;
+}
+
 /** Backs up now if the newest is a day old, then keeps checking hourly. */
-export function scheduleBackups(db, { dir, keep }, log = console) {
+export function scheduleBackups(db, { dir, keep, offsite }, log = console) {
   let running = null;
   const run = async () => {
     try {
       const newest = (await listBackups(dir)).at(-1);
-      if (newest && Date.now() - (await stat(newest)).mtimeMs < 24 * 3_600_000) return;
-      log.log(`[backup] wrote and verified ${await createBackup(db, { dir, keep })}`);
+      if (!newest || Date.now() - (await stat(newest)).mtimeMs >= 24 * 3_600_000) log.log(`[backup] wrote and verified ${await createBackup(db, { dir, keep })}`);
     } catch (error) { log.error('[backup] FAILED, no new backup was made:', error); }
+    if (!offsite) return;
+    // Separate from making one, so a storage outage is caught up on at a later hour.
+    try {
+      const newest = (await listBackups(dir)).at(-1);
+      if (!newest || (await offsite.list()).includes(basename(newest))) return;
+      await offsite.upload(newest);
+      log.log(`[backup] copied ${basename(newest)} off-site`);
+    } catch (error) { log.error(`[backup] FAILED to copy off-site: ${error.message}`); }
   };
   const tick = () => { running ??= run().finally(() => { running = null; }); };
   tick();

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createOffsite } from '../db/offsite.js';
 import { parseKey } from '../db/cipher.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -39,13 +40,25 @@ function jwtSecret() {
 
 function mail() {
   const url = process.env.SMTP_URL;
-  const appUrl = (process.env.APP_URL ?? `http://localhost:${process.env.PORT ?? 3000}`).replace(/\/+$/, '');
+  // Render tells a service its own address, so APP_URL is only needed there for a custom domain.
+  const known = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL;
+  const appUrl = (known ?? `http://localhost:${process.env.PORT ?? 3000}`).replace(/\/+$/, '');
   if (!URL.canParse(appUrl)) throw new Error('APP_URL must be a full address, such as https://app.example.com');
   if (!url) return { mode: production ? 'off' : 'file', appUrl, from: 'clinicos@localhost', outboxDir: `${root}data/outbox` };
   // Links in emails come from here and never from the request, which a sender can fake.
-  if (!process.env.APP_URL) throw new Error('SMTP_URL is set, so APP_URL is needed too: the address people open ClinicOS at. Links in emails use it.');
+  if (!known) throw new Error('SMTP_URL is set, so APP_URL is needed too: the address people open ClinicOS at. Links in emails use it.');
   if (!process.env.MAIL_FROM) throw new Error('SMTP_URL is set, so MAIL_FROM is needed too: the address emails are sent from.');
   return { mode: 'smtp', url, appUrl, from: process.env.MAIL_FROM };
+}
+
+function offsiteBackups() {
+  const names = ['BACKUP_S3_ENDPOINT', 'BACKUP_S3_BUCKET', 'BACKUP_S3_KEY_ID', 'BACKUP_S3_SECRET'];
+  const [endpoint, bucket, accessKeyId, secretAccessKey] = names.map((n) => process.env[n]);
+  const missing = names.filter((n) => !process.env[n]);
+  if (missing.length === names.length) return null;
+  if (missing.length) throw new Error(`Off-site backups also need ${missing.join(', ')}.`);
+  if (!URL.canParse(endpoint)) throw new Error('BACKUP_S3_ENDPOINT must be a full address, such as https://s3.eu-central-1.amazonaws.com');
+  return createOffsite({ endpoint, bucket, accessKeyId, secretAccessKey, region: process.env.BACKUP_S3_REGION || 'auto' });
 }
 
 export const loadConfig = () => ({
@@ -54,7 +67,9 @@ export const loadConfig = () => ({
   databaseFile: process.env.DATABASE_FILE ?? `${root}data/clinicos.db`,
   jwtSecret: jwtSecret(),
   dataKeys: dataKeys(),
-  backups: { dir: process.env.BACKUP_DIR ?? `${root}data/backups`, keep: Math.max(1, Number(process.env.BACKUP_KEEP ?? 14) || 14) },
+  backups: { dir: process.env.BACKUP_DIR ?? `${root}data/backups`, keep: Math.max(1, Number(process.env.BACKUP_KEEP ?? 14) || 14), offsite: offsiteBackups() },
+  restoreBackup: process.env.RESTORE_BACKUP || null,
+  clientIpHeader: process.env.CLIENT_IP_HEADER?.toLowerCase() || null,
   cookieSecure: flag('COOKIE_SECURE', production),
   trustProxy: Number(process.env.TRUST_PROXY ?? 0),
   seedDemo: flag('SEED_DEMO', !production),

@@ -1,0 +1,56 @@
+# A real ClinicOS installation on Render: one always-on server with a disk.
+# Creates paid resources. See "Running on Render" in clinicos/README.md first.
+services:
+  - type: web
+    name: clinicos
+    runtime: node
+    plan: starter            # the free plan has no disk
+    region: frankfurt        # cannot be changed later: pick the one closest to your clinics
+    branch: main
+    rootDir: clinicos
+    buildCommand: npm ci --omit=dev
+    startCommand: node server/index.js
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass   # deploys main only once the tests have passed
+    disk:
+      name: clinicos-data
+      mountPath: /var/data
+      sizeGB: 1                     # can grow later, never shrink
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_FILE
+        value: /var/data/clinicos.db
+      - key: BACKUP_DIR
+        value: /var/data/backups
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      - key: TRUST_PROXY
+        value: "1"
+      - key: JWT_SECRET
+        generateValue: true
+      # Opens all patient data and every backup. Copy it to a password manager on
+      # the first day: if this service is deleted without a copy, the data is gone.
+      - key: DATA_KEY
+        generateValue: true
+      - key: SIGNUPS_OPEN
+        value: "true"               # set to "false" once your clinic is registered
+      # Render asks for these when the Blueprint is created.
+      - key: APP_URL
+        sync: false                 # https://app.yourclinic.com, or the onrender.com address
+      - key: SMTP_URL
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: BACKUP_S3_ENDPOINT
+        sync: false
+      - key: BACKUP_S3_REGION
+        sync: false
+      - key: BACKUP_S3_BUCKET
+        sync: false
+      - key: BACKUP_S3_KEY_ID
+        sync: false
+      - key: BACKUP_S3_SECRET
+        sync: false

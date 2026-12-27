@@ -9,14 +9,17 @@
   },
   "scripts": {
     "start": "node server/index.js",
+    "start:demo": "node server/demo-server.js",
     "dev": "node --watch server/index.js",
     "db:reset": "node db/reset.js",
     "backup": "node db/backup-cli.js backup",
+    "backup:list": "node db/backup-cli.js list",
     "restore": "node db/backup-cli.js restore",
     "reset-link": "node db/reset-link.js",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {
+    "aws4fetch": "^1.0.20",
     "better-sqlite3": "^13.2.0",
     "cookie": "^2.0.2",
     "express": "^5.3.0",

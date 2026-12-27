@@ -33,6 +33,33 @@ The patient booking page is at `/book/harbour-street`. Press `?` in the app for 
 
 `api/index.js` and `vercel.json` run a shared demo on Vercel, with this folder as the project's root directory and `JWT_SECRET` and `DATA_KEY` set. It keeps everything in memory: entries disappear whenever the host restarts it, two people may briefly see different data, and accounts and settings are locked. **Never use it for a real clinic.** A real installation is a server that stays on and has a disk, running `npm start`.
 
+## Running on Render
+
+Two files at the top of the repository describe the services. In Render: *New*, *Blueprint*, pick this repository, and choose the file under *Blueprint Path*.
+
+| File | What it creates | Cost |
+|---|---|---|
+| `render-demo.yaml` | The shared demo, as one server. Unlike the Vercel version, everyone sees the same data | Free plan, but it sleeps when unused. `plan: starter` keeps it awake |
+| `render.yaml` | A real installation: a server that stays on, and a disk | Paid server plan plus the disk |
+
+**A real installation, step by step**
+
+1. Choose `region` in `render.yaml` before the first deploy. It cannot be changed later.
+2. Create a private bucket for backups with another company or region. Its key may read and write, but not delete. Set the bucket to expire files after, say, 90 days.
+3. Create the Blueprint. Render asks for the email and backup settings; `APP_URL` can stay empty until you have your own domain.
+4. **Copy `DATA_KEY` from the service's Environment page into a password manager.** Without it, neither the database nor any backup can be read.
+5. Open the site, register your clinic, then set `SIGNUPS_OPEN` to `false`.
+6. In the logs, look for `off-site backups: on` and `[backup] copied … off-site`.
+7. Add your domain in Render, then set `APP_URL` to it.
+8. Check that the audit log shows your own internet address, not one starting with `10.`.
+9. Practise a restore, below, before entering a real patient.
+
+Updates deploy when `main` changes and the tests pass. Each one means a short interruption, because only one copy can use the disk.
+
+**Restoring on Render.** Set `RESTORE_BACKUP` to a backup's file name and save; the restart restores it, from the disk or from off-site storage. The database it replaces is kept beside it. Remove the setting afterwards. `npm run backup:list` in the service's shell lists the names.
+
+`/healthz` answers 200 when the server and its database work.
+
 ## Structure
 
 ```
@@ -117,7 +144,7 @@ Entries are chained with a key kept outside the database, so editing, inserting 
 
 **Encryption at rest** (AES-256-GCM). Encrypted: visit reasons, diagnoses, notes, prescriptions, allergies, flags, reminder texts, and patients' email, address, date of birth and blood group. **Not encrypted**, because they are searched, linked or added up: patient names, phone numbers, appointment times, services and invoices. Use an encrypted disk for those. Records from earlier versions are encrypted at the next start.
 
-**Backups.** One is made daily while the app runs, encrypted whole, read back and checked, and the newest 14 are kept in `BACKUP_DIR`. Put that on another machine or a synced folder. A failed backup is logged with `[backup] FAILED`; watch for it.
+**Backups.** One is made daily while the app runs, encrypted whole, read back and checked, and the newest 14 are kept in `BACKUP_DIR`. With the `BACKUP_S3_…` settings, each one is also copied to S3-compatible storage; a failed copy is retried hourly. A failed backup is logged with `[backup] FAILED`; watch for it.
 
 ```bash
 npm run backup
@@ -145,7 +172,7 @@ Restoring needs the app stopped, checks the file first, and keeps the database i
 1. Set `NODE_ENV=production`, `JWT_SECRET` and `DATA_KEY`. The app refuses to start without the last two. Production does not create the demo clinic.
 2. Serve over HTTPS, and set `TRUST_PROXY` behind a proxy, or every audit entry shows the proxy's address.
 3. Set up email, then send yourself a test from Settings, Email. Your mail provider handles patient addresses and appointment times, so you may need a data-processing agreement with it (in the US, a BAA).
-4. Use an encrypted disk, send backups to another machine, and practise a restore.
+4. Use an encrypted disk, set up off-site backups, and practise a restore.
 5. Have someone independent review the security, and check the health-privacy law where you operate (HIPAA, GDPR or local equivalents). This software alone does not make a clinic compliant.
 
 Not built yet: moving a doctor's appointments to a colleague, holidays and time off, data export or erasure for a patient, retention rules, automatic SMS or WhatsApp sending, stock deducted automatically by a treatment, moving an appointment from the email link (patients cancel and rebook), tax on invoices, subscription billing for clinics. Prescriptions are **not** checked against allergies; allergies are only displayed beside the builder.

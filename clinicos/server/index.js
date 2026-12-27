@@ -1,4 +1,4 @@
-import { scheduleBackups } from '../db/backup.js';
+import { restoreOnce, scheduleBackups } from '../db/backup.js';
 import { createCipher } from '../db/cipher.js';
 import { openSqlite } from '../db/client.js';
 import { migrate } from '../db/migrate.js';
@@ -10,7 +10,9 @@ import { createMailer } from './lib/mailer.js';
 import { createDelivery } from './services/delivery.js';
 
 const config = loadConfig();
-const db = openSqlite(config.databaseFile, { cipher: createCipher(config.dataKeys) });
+const cipher = createCipher(config.dataKeys);
+if (config.restoreBackup) await restoreOnce(cipher, config.restoreBackup, config.databaseFile, config.backups);
+const db = openSqlite(config.databaseFile, { cipher });
 
 const { total, ran } = await migrate(db);
 console.log(`[startup] migrations: ${ran.length ? `applied ${ran.join(', ')}` : 'up to date'} (${total} total)`);
@@ -29,6 +31,7 @@ if (problems.length) {
 }
 console.log('[startup] integrity check: ok');
 
+console.log(`[startup] off-site backups: ${config.backups.offsite ? 'on' : 'OFF, backups stay on this machine only'}`);
 const stopBackups = scheduleBackups(db, config.backups);
 const mailer = createMailer(config.mail);
 const { app, events, notify } = createApp({ db, config, mailer });
@@ -45,9 +48,20 @@ const server = app.listen(config.port, (error) => {
   if (config.seedDemo) console.log(`[startup] public booking page: http://localhost:${config.port}/book/harbour-street`);
 });
 
+let stopping = false;
 const stop = () => {
+  if (stopping) return;
+  stopping = true;
   events.close();
-  server.close(async () => { await delivery.stop(); mailer.close(); await stopBackups(); await db.close(); process.exit(0); });
+  // Hosts allow about 30 seconds. Requests get ten to finish; the database is then closed properly.
+  setTimeout(() => server.closeAllConnections(), 10_000).unref();
+  server.close(async () => {
+    await Promise.race([Promise.all([delivery.stop(), stopBackups()]), new Promise((resolve) => setTimeout(resolve, 10_000))]);
+    mailer.close();
+    await db.close();
+    console.log('[shutdown] finished cleanly');
+    process.exit(0);
+  });
 };
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);

@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -26,6 +27,20 @@ export function createApp({ db, config, mailer }) {
   const app = express();
   app.set('trust proxy', config.trustProxy);
   app.disable('x-powered-by');
+  // For hosts whose edge puts the visitor's address in a header of its own. Only
+  // safe where every request passes through that edge, which then overwrites it.
+  if (config.clientIpHeader) {
+    app.use((req, _res, next) => {
+      const address = req.headers[config.clientIpHeader];
+      if (isIP(address ?? '')) Object.defineProperty(req, 'ip', { value: address, configurable: true });
+      next();
+    });
+  }
+  /** For the host: can this copy serve requests, database included? */
+  app.get('/healthz', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { await db.get('SELECT 1 AS ok'); res.json({ ok: true }); } catch (error) { console.error('[health]', error); res.status(503).json({ ok: false }); }
+  });
   app.use(helmet({
     contentSecurityPolicy: {
       useDefaults: false,

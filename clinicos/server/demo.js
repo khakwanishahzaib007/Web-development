@@ -27,7 +27,7 @@ export function demoGuard(db) {
  * a session or link made by one works in another; anything visitors add is
  * lost when a copy stops. Not a way to run a real clinic.
  */
-export function createDemo({ jwtSecret, dataKey, timezone = 'UTC', cookieSecure = true }) {
+export function createDemo({ jwtSecret, dataKey, timezone = 'UTC', cookieSecure = true, streamMinutes = 15, clientIpHeader = null }) {
   let current = null;
   async function build(date) {
     const db = openSqlite(':memory:', { cipher: createCipher([dataKey]) });
@@ -39,7 +39,7 @@ export function createDemo({ jwtSecret, dataKey, timezone = 'UTC', cookieSecure 
     const mailer = createMailer({ mode: 'off', appUrl: 'http://localhost' });
     return createApp({ db, mailer, config: {
       jwtSecret, cookieSecure, trustProxy: 1, seedDemo: true, signupsOpen: false, publicDemo: true, rateLimits: true,
-      streamMinutes: 4, // such hosts end long requests; browsers reconnect by themselves
+      streamMinutes, clientIpHeader,
     } }).app;
   }
   return async (req, res) => {
