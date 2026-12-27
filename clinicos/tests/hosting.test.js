@@ -27,7 +27,9 @@ before(async () => {
   });
   await new Promise((r) => storage.listen(0, r));
 });
-after(() => { storage.closeAllConnections(); storage.close(); rmSync(dir, { recursive: true }); });
+const children = new Set();
+// Whatever a failed test left running, or the whole run would hang instead of reporting it.
+after(() => { for (const child of children) child.kill('SIGKILL'); storage.closeAllConnections(); storage.close(); rmSync(dir, { recursive: true }); });
 
 let nextPort = 3900 + Math.floor(Math.random() * 500);
 /** Starts the real entry point as a host would, and waits until it reports healthy. */
@@ -36,9 +38,10 @@ async function start(entry, env) {
   const child = spawn(process.execPath, [entry], { cwd: root, env: {
     PATH: process.env.PATH, NODE_ENV: 'production', PORT: String(port), JWT_SECRET: 'j'.repeat(44), DATA_KEY: Buffer.alloc(32, 5).toString('base64'), CLIENT_IP_HEADER: 'cf-connecting-ip', TRUST_PROXY: '1', ...env,
   } });
+  children.add(child);
   let log = '';
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { log += d; });
-  const exited = new Promise((r) => child.on('exit', (code) => r(code)));
+  const exited = new Promise((r) => child.on('close', (code) => { children.delete(child); r(code); }));
   const url = `http://localhost:${port}`;
   for (let i = 0; i < 100; i++) {
     if (await fetch(`${url}/healthz`).then((r) => r.ok, () => false)) break;
@@ -61,7 +64,7 @@ test('a production server copies backups off-site and comes back from one on an 
   const cookie = signup.headers.get('set-cookie').split(';')[0];
   const { entries } = await (await fetch(`${first.url}/api/admin/audit`, { headers: { cookie } })).json();
   assert.equal(entries[0].ip, '203.0.113.9', 'the edge header wins over a forged one');
-  await first.until('off-site');
+  await first.until('[backup] copied');
   assert.ok(!first.log().includes('demo clinic'), 'no demo data in production');
   assert.equal(await first.stop(), 0);
   assert.match(first.log(), /finished cleanly/);
@@ -71,7 +74,7 @@ test('a production server copies backups off-site and comes back from one on an 
   const run = (...args) => new Promise((resolve) => {
     const child = spawn(process.execPath, ['db/backup-cli.js', ...args], { cwd: root, env: { PATH: process.env.PATH, NODE_ENV: 'production', PORT: '1', JWT_SECRET: 'j'.repeat(44), DATA_KEY: Buffer.alloc(32, 5).toString('base64'), DATABASE_FILE: join(dir, 'one', 'clinicos.db'), BACKUP_DIR: join(dir, 'one', 'backups'), BACKUP_S3_ENDPOINT: `http://localhost:${storage.address().port}`, BACKUP_S3_BUCKET: 'bucket', BACKUP_S3_KEY_ID: 'id', BACKUP_S3_SECRET: 'secret' } });
     let out = ''; child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
-    child.on('exit', (code) => resolve({ code, out }));
+    child.on('close', (code) => resolve({ code, out }));
   });
   await new Promise((r) => setTimeout(r, 1100)); // names have one-second resolution
   assert.match((await run('backup')).out, /Copied off-site/);

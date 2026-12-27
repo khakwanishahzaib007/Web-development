@@ -16,6 +16,24 @@ test('overlapping consultations are not counted twice', () => {
   assert.equal(mergedMinutes([[0, 30 * m], [10 * m, 20 * m], [25 * m, 40 * m], [60 * m, 70 * m]]), 50);
 });
 
+test('many transactions at once each run alone, and undo only themselves', async () => {
+  const db = openSqlite(':memory:', {});
+  await db.exec('CREATE TABLE c (n INTEGER); INSERT INTO c VALUES (0)');
+  const n = async () => (await db.get('SELECT n FROM c')).n;
+  await Promise.all(Array.from({ length: 50 }, () => db.tx(async () => {
+    const before = await n();
+    await null;
+    await db.tx(() => db.run('UPDATE c SET n = :n', { n: before + 1 }));
+  })));
+  assert.equal(await n(), 50);
+  await Promise.allSettled(Array.from({ length: 50 }, (_, i) => db.tx(async () => {
+    await db.run('UPDATE c SET n = n + 1');
+    if (i % 2) throw new Error('undo me');
+  })));
+  assert.equal(await n(), 75);
+  await db.close();
+});
+
 test('work outside a transaction is not swept into its rollback', async () => {
   const db = openSqlite(':memory:', {});
   await db.exec('CREATE TABLE t (n INTEGER)');

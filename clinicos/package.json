@@ -16,7 +16,7 @@
     "backup:list": "node db/backup-cli.js list",
     "restore": "node db/backup-cli.js restore",
     "reset-link": "node db/reset-link.js",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test --test-force-exit --test-timeout=90000 tests/*.test.js"
   },
   "dependencies": {
     "aws4fetch": "^1.0.20",

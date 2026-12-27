@@ -20,7 +20,7 @@ const parse = (row) => row && {
 export const appointments = (t) => ({
   async forDay(date) {
     const rows = await t.all(
-      `${SELECT} WHERE a.clinic_id = :clinicId AND a.appt_date = :date ORDER BY a.start_time, a.created_at`, { date });
+      `${SELECT} WHERE a.clinic_id = :clinicId AND a.appt_date = :date ORDER BY a.start_time, a.id`, { date });
     return rows.map(parse);
   },
   async find(id) {

@@ -38,33 +38,36 @@ export function openSqlite(file, { cipher }) {
   // One connection is shared by every request. While a transaction is open,
   // work that is not part of it waits, otherwise it would be committed or
   // rolled back along with a stranger's changes.
+  //
+  // `while (blocked()) await current.done;` has to be written out in each method,
+  // with nothing awaited between it and the work. Everyone waiting wakes up at the
+  // same moment; the first takes the lock at once, and the rest must see that and
+  // wait again. Moved into an async helper, all of them would get through.
   const scope = new AsyncLocalStorage();
   let current = null;
-  const turn = async () => {
-    while (current && scope.getStore() !== current) await current.done;
-  };
+  const blocked = () => current !== null && scope.getStore() !== current;
 
   const db = {
     cipher,
     async all(sql, params = {}) {
-      await turn();
+      while (blocked()) await current.done;
       return prepare(sql).all(params);
     },
     async get(sql, params = {}) {
-      await turn();
+      while (blocked()) await current.done;
       return prepare(sql).get(params);
     },
     async run(sql, params = {}) {
-      await turn();
+      while (blocked()) await current.done;
       return prepare(sql).run(params).changes;
     },
     async exec(sql) {
-      await turn();
+      while (blocked()) await current.done;
       raw.exec(sql);
     },
     async tx(fn) {
-      await turn();
-      if (current) return fn(); // already inside this transaction
+      while (blocked()) await current.done;
+      if (current) return fn(); // not blocked, so this is our own transaction: join it
       let finish;
       const own = { done: new Promise((resolve) => (finish = resolve)) };
       raw.exec('BEGIN IMMEDIATE');
@@ -87,13 +90,14 @@ export function openSqlite(file, { cipher }) {
       return [...problems, ...orphans.map((o) => `${o.table} row ${o.rowid} references a missing ${o.parent}`)];
     },
     async compact() {
-      await turn();
+      while (blocked()) await current.done;
       raw.exec('VACUUM');
       raw.pragma('wal_checkpoint(TRUNCATE)');
     },
     async copyTo(target) {
-      await turn();
-      await raw.backup(target);
+      // Through a connection of its own, which only ever sees committed work.
+      const reader = file === ':memory:' ? raw : new Database(file, { readonly: true });
+      try { await reader.backup(target); } finally { if (reader !== raw) reader.close(); }
     },
     async close() {
       raw.close();
