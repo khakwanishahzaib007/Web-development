@@ -17,14 +17,16 @@ export const live = {
     const every = state.session.poll_seconds;
     if (every) {
       let seen;
-      poll = setInterval(async () => {
-        if (document.hidden) return;
+      const check = async () => {
+        if (document.hidden && seen !== undefined) return;
         try {
           const { version } = await api.get('/changes');
           if (seen !== undefined && version !== seen) notify('all');
           seen = version;
         } catch { /* the next check tries again */ }
-      }, every * 1000);
+      };
+      check(); // the starting point, before anyone else can change something
+      poll = setInterval(check, every * 1000);
       return;
     }
     source = new EventSource('/api/events');
