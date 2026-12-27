@@ -114,14 +114,14 @@ test('the audit log records who opened and changed what, without clinical conten
   assert.deepEqual(entries.map((e) => [e.action, e.actor_name, e.detail]), [
     ['patient.update', 'Ayesha Khan', 'address, allergies'], ['patient.view', 'Ayesha Khan', null],
   ], 'refreshes and unchanged saves add nothing');
-  const everything = await app.db.all('SELECT * FROM audit_log');
+  const everything = await app.db.all('SELECT * FROM audit_logs');
   assert.doesNotMatch(JSON.stringify(everything), /SECRET|demo1234|nope/);
   const actions = new Set(everything.map((e) => e.action));
   for (const a of ['account.sign_in', 'account.sign_in_failed', 'account.paused', 'account.two_factor_on', 'staff.link']) assert.ok(actions.has(a), a);
 
   for (const who of [desk, await app.dentist()]) assert.equal((await who.get('/api/admin/audit')).status, 403);
   // A refused change leaves no entry behind.
-  const count = async () => (await app.db.get('SELECT COUNT(*) AS n FROM audit_log')).n;
+  const count = async () => (await app.db.get('SELECT COUNT(*) AS n FROM audit_logs')).n;
   const n = await count();
   const done = (await desk.get('/api/appointments')).body.appointments.find((a) => a.status === 'completed');
   assert.equal((await desk.post(`/api/appointments/${done.id}/status`, { status: 'scheduled' })).status, 409);
@@ -132,10 +132,10 @@ test('editing or removing an audit entry is detected', async () => {
   const owner = await app.owner();
   const verify = async () => (await owner.get('/api/admin/audit/verify')).body;
   assert.equal((await verify()).ok, true);
-  await app.db.run(`UPDATE audit_log SET actor_name = 'Someone else' WHERE seq = 3`);
+  await app.db.run(`UPDATE audit_logs SET actor_name = 'Someone else' WHERE seq = 3`);
   assert.deepEqual([(await verify()).ok, (await verify()).broken_at], [false, 3]);
-  const row = await app.db.get('SELECT * FROM audit_log WHERE seq = 5');
-  await app.db.run('DELETE FROM audit_log WHERE seq = 5');
+  const row = await app.db.get('SELECT * FROM audit_logs WHERE seq = 5');
+  await app.db.run('DELETE FROM audit_logs WHERE seq = 5');
   assert.ok(row);
   assert.equal((await verify()).ok, false);
 });

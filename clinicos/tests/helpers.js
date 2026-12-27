@@ -26,13 +26,13 @@ export async function newPostgres(options) {
 export const openTestDb = (file, options) => (SERVER && file === ':memory:' ? newPostgres(options) : openSqlite(file, options));
 export const onPostgres = Boolean(SERVER);
 
-export async function startApp({ rateLimits = false, signupsOpen = true, file = ':memory:', mailMode = 'memory' } = {}) {
+export async function startApp({ rateLimits = false, signupsOpen = true, file = ':memory:', mailMode = 'memory', config = {} } = {}) {
   const db = await openTestDb(file, { cipher: createCipher([Buffer.alloc(32, 7)]) });
   await migrate(db);
   await seedDemo(db, { timezone: 'America/New_York' });
   const sent = [];
   const mailer = { mode: mailMode, appUrl: 'https://clinic.test', send: async (m) => { if (mailer.fail) throw mailer.fail; sent.push(m); } };
-  const { app, events, notify } = createApp({ db, mailer, config: { jwtSecret: 'x'.repeat(40), cookieSecure: false, trustProxy: 0, rateLimits, signupsOpen, seedDemo: true } });
+  const { app, events, notify } = createApp({ db, mailer, config: { jwtSecret: 'x'.repeat(40), cookieSecure: false, trustProxy: 0, rateLimits, signupsOpen, seedDemo: true, ...config } });
   const delivery = createDelivery({ db, mailer, notify, log: { error() {} } });
   const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
   const origin = `http://localhost:${server.address().port}`;

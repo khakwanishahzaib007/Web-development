@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { appointments } from './repositories/appointments.js';
 import { audit } from './repositories/audit.js';
 import { billing } from './repositories/billing.js';
+import { dataExport } from './repositories/data-export.js';
 import { inventory } from './repositories/inventory.js';
 import { messages } from './repositories/messages.js';
 import { patients } from './repositories/patients.js';
 import { reminders } from './repositories/reminders.js';
 import { staff } from './repositories/staff.js';
+import { subscription } from './repositories/subscription.js';
 import { timeOff } from './repositories/time-off.js';
 import { visits } from './repositories/visits.js';
 import { sealRow } from './sealed.js';
@@ -68,6 +70,8 @@ export function createStore(db, clinicId) {
     messages: messages(t),
     inventory: inventory(t),
     reminders: reminders(t),
+    subscription: subscription(t),
+    dataExport: dataExport(t),
     audit: audit(t, db.cipher),
     sign: db.cipher.sign,
     verify: db.cipher.verify,

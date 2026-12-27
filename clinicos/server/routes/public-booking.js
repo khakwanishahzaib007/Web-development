@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { findClinicBySlug } from '../../db/directory.js';
 import { createStore } from '../../db/tenant.js';
-import { badRequest, notFound } from '../lib/errors.js';
+import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { addDays, clinicNow } from '../lib/time.js';
 import { date, email, fullName, id, parse, phone, text, time, z } from '../lib/validate.js';
+import { addPatient, takesOnlineBookings } from '../services/plans.js';
 import { bookAppointment, freeSlots } from '../services/scheduling.js';
 
 const WINDOW_DAYS = 30;
@@ -11,8 +12,9 @@ const slotQuery = z.object({ doctor_id: id('doctor'), service_id: id('service'),
 const booking = slotQuery.extend({ time, full_name: fullName, phone, email, reason: text(300) });
 
 /** Unauthenticated. Returns only what a patient needs, and never says whether they are already on file. */
-export function publicBookingRoutes({ db, config, events, notify, bookingLimit }) {
+export function publicBookingRoutes({ db, config, events, notify, publicLimit, bookingLimit }) {
   const router = Router();
+  router.use(publicLimit);
   router.param('slug', async (req, _res, next, slug) => {
     const clinic = await findClinicBySlug(db, slug);
     if (!clinic) throw notFound('Clinic');
@@ -32,7 +34,7 @@ export function publicBookingRoutes({ db, config, events, notify, bookingLimit }
     const { name, phone: clinicPhone, address, currency, timezone } = req.clinic;
     res.json({
       clinic: { name, phone: clinicPhone, address, currency }, public_demo: Boolean(config.publicDemo), sends_email: Boolean(req.clinic.email_confirmations) && await notify.canWriteToOthers(req.store, req.clinic),
-      today: clinicNow(timezone).date, window_days: WINDOW_DAYS,
+      open: await takesOnlineBookings(req.store), today: clinicNow(timezone).date, window_days: WINDOW_DAYS,
       doctors: (await req.store.staff.doctors()).map(({ id: doctorId, full_name, specialty, work_days }) => ({ id: doctorId, full_name, specialty, work_days })),
       services: (await req.store.staff.services()).filter((s) => s.bookable)
         .map((s) => ({ id: s.id, name: s.name, duration_min: s.duration_min, price_cents: s.price_cents, doctor_id: s.doctor_id })),
@@ -49,8 +51,9 @@ export function publicBookingRoutes({ db, config, events, notify, bookingLimit }
     checkWindow(req.clinic, input.date);
     await checkBookable(req.store, input.service_id);
     await req.store.tx(async () => {
+      if (!(await takesOnlineBookings(req.store))) throw conflict('This clinic is not taking online bookings at the moment. Please call them.');
       const match = await req.store.patients.findMatch(input.full_name, input.phone);
-      const patientId = match?.id ?? await req.store.patients.create({
+      const patientId = match?.id ?? await addPatient(req.store, {
         full_name: input.full_name, phone: input.phone, email: input.email, source: 'online',
       });
       await req.store.audit.add({ actor_name: 'Online booking', ip: req.ip, action: 'appointment.book', patient_id: patientId, detail: `${input.date} ${input.time}` });

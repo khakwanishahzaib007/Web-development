@@ -1,13 +1,15 @@
 import { api, ApiError } from '../api.js';
 import { forgetDirectory } from '../components/appointment-forms.js';
+import { check, DAYS, practiceFields, profileFields, serviceFields, showLink } from '../components/setup-fields.js';
 import { h, icon, replace } from '../dom.js';
-import { clock, fromCents, money, toCents } from '../format.js';
-import { currencies, timezones } from '../locale.js';
+import { clock, money } from '../format.js';
 import { me } from '../state.js';
 import { busy, clearErrors, confirm, empty, field, input, notice, openForm, openMenu, pill, report, select, showErrors, textarea, toast } from '../ui.js';
 import { emailTab } from './email-settings.js';
 import { remindersTab } from './reminder-settings.js';
-import { securityTab } from './security.js';
+import { exportTab } from './export.js';
+import { planTab } from './plan.js';
+import { auditTab, securityTab } from './security.js';
 
 const ROLES = [['doctor', 'Doctor'], ['receptionist', 'Reception'], ['owner', 'Owner']];
 const ROLE = Object.fromEntries(ROLES);
@@ -16,9 +18,7 @@ const ROLE_HINT = {
   receptionist: 'Runs the queue, bookings and billing. Cannot read clinical notes.',
   owner: 'Full access, including billing, performance and these settings.',
 };
-const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
-const TABS = [['staff', 'Staff'], ['services', 'Services'], ['clinic', 'Clinic'], ['reminders', 'Reminders'], ['email', 'Email'], ['security', 'Security']];
-const check = (name, label, checked, props = {}) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name, checked, ...props }), h('span', null, label));
+const TABS = [['staff', 'Staff'], ['services', 'Services'], ['clinic', 'Clinic'], ['reminders', 'Reminders'], ['email', 'Email'], ['security', 'Security'], ['audit', 'Audit log'], ['plan', 'Billing and plan'], ['export', 'Export']];
 const days = (list) => DAYS.filter(([n]) => list.split(',').includes(String(n))).map(([, d]) => d).join(', ');
 
 export async function settingsView(root, { tab = 'staff' }) {
@@ -27,35 +27,18 @@ export async function settingsView(root, { tab = 'staff' }) {
   const actions = h('div', { class: 'actions' });
   replace(root, h('header', { class: 'page-head' }, h('h1', null, 'Settings'), actions),
     h('nav', { class: 'tabs', 'aria-label': 'Settings' }, TABS.map(([key, label]) => h('a', { href: `/settings/${key}`, 'aria-current': key === tab ? 'page' : null }, label))), body);
-  await { staff: staffTab, services: servicesTab, clinic: clinicTab, reminders: remindersTab, email: emailTab, security: securityTab }[tab](body, actions);
-  return { title: 'Settings' };
+  await { staff: staffTab, services: servicesTab, clinic: clinicTab, reminders: remindersTab, email: emailTab, security: securityTab, audit: auditTab, plan: planTab, export: exportTab }[tab](body, actions);
+  // On a phone the later sections start off the edge of the screen.
+  return { title: 'Settings', shown: () => root.querySelector('.tabs [aria-current]').scrollIntoView({ inline: 'center', block: 'nearest' }) };
 }
 
 /* ---------- staff ---------- */
-/** Shown once: the server keeps only a hash of it. */
-function showLink(person, { token, days: valid }, emailed) {
-  const link = `${location.origin}/join#${token}`;
-  const box = input('link', { value: link, readonly: true, 'aria-label': 'Link', onFocus: (e) => e.target.select() });
-  openForm({
-    title: person.activated_at ? 'Password reset link' : 'Invitation link', submit: 'Copy link',
-    body: h('div', { class: 'stack' }, h('p', null, emailed ? `We are emailing this to ${person.email}. You can also pass it on yourself. It works once, within ${valid} days, and is not shown again.` : `Send this to ${person.full_name} yourself. It works once, within ${valid} days, and is not shown again.`), box),
-    async onSubmit() {
-      try { await navigator.clipboard.writeText(link); } catch { box.focus(); throw new ApiError('Copying is blocked here. Select the link and copy it.'); }
-      toast('Link copied.');
-    },
-  });
-}
-
 function staffForm(person, onSaved) {
   const role = select('role', ROLES, { value: person?.role ?? 'doctor' });
   const hint = h('p', { class: 'small muted' });
   const practises = check('practises', 'Sees patients', Boolean(person?.practises));
-  const shift = (person?.work_days ?? '1,2,3,4,5').split(',');
-  const daysError = h('p', { class: 'field-error', id: 'work-days-error', hidden: true });
-  const hours = h('div', { class: 'form-grid span-2' }, field('Specialty', input('specialty', { value: person?.specialty }), { optional: true }), field('Credentials', input('credentials', { value: person?.credentials, placeholder: 'MBBS, FCPS. Reg. no. 12345' }), { optional: true, hint: 'Printed on prescriptions.' }),
-    field('Starts at', input('work_start', { type: 'time', value: person?.work_start ?? '09:00' })), field('Finishes at', input('work_end', { type: 'time', value: person?.work_end ?? '17:00' })),
-    h('fieldset', { class: 'field span-2' }, h('legend', { class: 'legend' }, 'Working days'), h('div', { class: 'day-picks' }, DAYS.map(([n, label], i) => h('label', { class: 'choice' },
-      h('input', { type: 'checkbox', name: 'work_days', id: i ? null : 'work-days', value: n, checked: shift.includes(String(n)) }), h('span', null, label)))), daysError));
+  const practice = practiceFields(person);
+  const hours = practice.el;
   const update = () => {
     hint.textContent = ROLE_HINT[role.value];
     practises.hidden = role.value !== 'owner';
@@ -71,8 +54,7 @@ function staffForm(person, onSaved) {
     async onSubmit(form) {
       const value = (n) => form.elements[n].value;
       const payload = {
-        full_name: value('full_name'), email: value('email'), role: role.value, practises: practises.querySelector('input').checked, specialty: value('specialty'), credentials: value('credentials'),
-        work_start: value('work_start'), work_end: value('work_end'), work_days: [...form.querySelectorAll('[name=work_days]:checked')].map((el) => Number(el.value)),
+        full_name: value('full_name'), email: value('email'), role: role.value, practises: practises.querySelector('input').checked, ...practice.read(),
       };
       const saved = person ? await api.put(`/admin/staff/${person.id}`, payload) : await api.post('/admin/staff', payload);
       forgetDirectory();
@@ -127,24 +109,19 @@ async function staffTab(body, actions) {
 /* ---------- services ---------- */
 async function servicesTab(body, actions) {
   let doctors = [];
-  const save = (service) => openForm({
-    title: service ? `Edit ${service.name}` : 'Add service', submit: service ? 'Save' : 'Add service',
-    body: h('div', { class: 'form-grid' }, field('Name', input('name', { value: service?.name, autofocus: true, placeholder: 'General consultation' }), { span: true }),
-      field('Length in minutes', input('duration_min', { type: 'number', min: 5, max: 480, step: 5, value: service?.duration_min ?? 15 })),
-      field('Price', input('price_cents', { inputmode: 'decimal', value: service ? fromCents(service.price_cents) : '', placeholder: '0.00' })),
-      field('Offered by', select('doctor_id', [['', 'Every doctor'], ...doctors.map((d) => [d.id, d.full_name])], { value: service?.doctor_id ?? '' }), { span: true }),
-      h('div', { class: 'span-2' }, check('bookable', 'Patients can book this online', service ? Boolean(service.bookable) : true))),
-    async onSubmit(form) {
-      const f = form.elements;
-      const price = toCents(f.price_cents.value);
-      if (Number.isNaN(price)) throw new ApiError('', 400, { price_cents: 'Enter an amount, such as 65.00.' });
-      const payload = { name: f.name.value, duration_min: Number(f.duration_min.value), price_cents: price, doctor_id: f.doctor_id.value, bookable: f.bookable.checked };
-      await (service ? api.put(`/admin/services/${service.id}`, payload) : api.post('/admin/services', payload));
-      forgetDirectory();
-      toast(`${payload.name} is saved.`);
-      await load();
-    },
-  });
+  const save = (service) => {
+    const fields = serviceFields(service, doctors);
+    openForm({
+      title: service ? `Edit ${service.name}` : 'Add service', submit: service ? 'Save' : 'Add service', body: fields.el,
+      async onSubmit() {
+        const payload = fields.read();
+        await (service ? api.put(`/admin/services/${service.id}`, payload) : api.post('/admin/services', payload));
+        forgetDirectory();
+        toast(`${payload.name} is saved.`);
+        await load();
+      },
+    });
+  };
   const setActive = async (s, active) => {
     try {
       await api.post(`/admin/services/${s.id}/active`, { active });
@@ -170,9 +147,10 @@ async function servicesTab(body, actions) {
 /* ---------- clinic ---------- */
 async function clinicTab(body) {
   const c = await api.get('/admin/clinic');
+  const branded = c.branding_included;
   const button = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save clinic');
   let logo = c.logo_url;
-  const file = h('input', { type: 'file', name: 'logo_url', accept: 'image/png,image/jpeg,image/webp', class: 'input', onChange: async () => {
+  const file = h('input', { type: 'file', name: 'logo_url', accept: 'image/png,image/jpeg,image/webp', class: 'input', disabled: !branded, onChange: async () => {
     if (!file.files[0]) return;
     try { logo = await shrinkLogo(file.files[0]); drawLogo(); } catch { toast('That file could not be read as an image. Use a PNG, JPEG or WebP.', { error: true }); }
     file.value = '';
@@ -180,29 +158,25 @@ async function clinicTab(body) {
   const preview = h('div', { class: 'logo-preview' });
   const drawLogo = () => replace(preview, logo ? [h('img', { src: logo, alt: 'Your logo' }), h('button', { class: 'btn', type: 'button', onClick: () => { logo = null; drawLogo(); } }, 'Remove logo')] : h('p', { class: 'muted small' }, 'No logo. Documents show the clinic’s name.'));
   drawLogo();
-  const symbol = h('span');
-  const showSymbol = () => { symbol.textContent = `Shown as ${new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.value, currencyDisplay: 'narrowSymbol' }).format(1250)}.${c.currency_locked ? ' Fixed once the first invoice exists.' : ''}`; };
-  const currency = select('currency', currencies(), { value: c.currency, disabled: c.currency_locked });
+  const profile = profileFields(c);
   const form = h('form', { class: 'panel pad stack narrow-form', novalidate: true, onSubmit: (event) => {
     event.preventDefault();
     clearErrors(form);
     busy(button, async () => {
       try {
         const f = form.elements;
-        await api.put('/admin/clinic', { name: f.name.value, phone: f.phone.value, address: f.address.value, timezone: f.timezone.value, currency: currency.value, brand_color: f.brand_color.value, footer_note: f.footer_note.value, logo_url: logo });
+        await api.put('/admin/clinic', { ...profile.read(), brand_color: f.brand_color.value, footer_note: f.footer_note.value, logo_url: logo });
         toast('Clinic saved.');
         dispatchEvent(new Event('session-changed'));
       } catch (error) { showErrors(form, error); }
     });
-  } }, notice(), field('Clinic name', input('name', { value: c.name })), h('div', { class: 'form-grid' }, field('Phone', input('phone', { type: 'tel', value: c.phone }), { optional: true }), field('Address', input('address', { value: c.address }), { optional: true }),
-    field('Time zone', select('timezone', timezones(), { value: c.timezone })), field('Currency', currency, { hint: symbol })),
+  } }, notice(), profile.el,
   h('h2', null, 'Prescriptions and receipts'),
-  h('div', { class: 'form-grid' }, field('Logo', file, { hint: 'PNG, JPEG or WebP.' }), field('Accent colour', input('brand_color', { type: 'color', value: c.brand_color, class: 'input colour' })), h('div', { class: 'span-2' }, preview),
+  !branded && h('p', { class: 'info' }, 'Your own logo and accent colour are part of the Pro plan. Until then, documents use the standard look. ', h('a', { href: '/settings/plan' }, 'See plans')),
+  h('div', { class: 'form-grid' }, field('Logo', file, { hint: 'PNG, JPEG or WebP.' }), field('Accent colour', input('brand_color', { type: 'color', value: c.brand_color, class: 'input colour', disabled: !branded })), h('div', { class: 'span-2' }, preview),
     field('Footer note', textarea('footer_note', { value: c.footer_note, rows: 2, maxlength: 300, placeholder: 'Printed at the foot of every document' }), { optional: true, span: true })),
   h('p', { class: 'small muted' }, 'Phone and address appear on your booking page, invoices and prescriptions.'),
   h('p', null, 'Booking page: ', h('a', { href: `/book/${c.slug}`, target: '_blank' }, `${location.host}/book/${c.slug}`)), button);
-  currency.addEventListener('change', showSymbol);
-  showSymbol();
   replace(body, form);
 }
 

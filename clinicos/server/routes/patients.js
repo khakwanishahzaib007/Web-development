@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { allow, can } from '../auth.js';
 import { notFound } from '../lib/errors.js';
 import { clinicNow } from '../lib/time.js';
+import { addPatient } from '../services/plans.js';
 import { email, fullName, optionalDate, parse, phone, text, z } from '../lib/validate.js';
 
 const tags = z.array(z.string().trim().min(1).max(80)).max(30).optional();
@@ -32,7 +33,7 @@ export function patientRoutes() {
     res.json(await req.store.patients.search(parse(searchQuery, req.query)));
   });
   router.post('/', allow('patients:write'), async (req, res) => {
-    const id = await req.recorded('patient.create', () => req.store.patients.create(parse(patientInput, req.body)), (created) => ({ patient_id: created }));
+    const id = await req.recorded('patient.create', () => addPatient(req.store, parse(patientInput, req.body)), (created) => ({ patient_id: created }));
     res.status(201).json(await req.store.patients.find(id));
   });
   router.get('/:id', allow('patients:read'), async (req, res) => {

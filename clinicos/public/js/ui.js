@@ -1,4 +1,6 @@
 import { h, icon } from './dom.js';
+import { go } from './router.js';
+import { state } from './state.js';
 
 let nextId = 0;
 export const uid = (prefix) => `${prefix}-${++nextId}`;
@@ -15,6 +17,12 @@ export const input = (name, props = {}) => h('input', { class: 'input', type: 't
 export const textarea = (name, props = {}) => h('textarea', { class: 'input', name, ...props });
 export const select = (name, options, props = {}) =>
   h('select', { class: 'input', name, ...props }, options.map(([value, text]) => h('option', { value }, text)));
+
+const isOwner = () => state.session?.user.role === 'owner';
+/** What to do about a limit of the plan: owners can change it, everyone else has to ask them. */
+export const planAdvice = () => (isOwner()
+  ? h('a', { href: '/settings/plan', onClick: () => document.querySelectorAll('dialog').forEach((d) => d.close()) }, 'See plans')
+  : 'Ask your clinic’s owner to change the plan.');
 
 /** Puts server field errors beside their inputs; anything unplaced goes in the form's notice. */
 export function showErrors(form, error) {
@@ -36,6 +44,7 @@ export function showErrors(form, error) {
   const notice = form.querySelector('[data-notice]');
   if (notice && (unplaced.length || !first)) {
     notice.textContent = unplaced[0] ?? error?.message ?? 'Something went wrong. Try again.';
+    if (error?.code === 'plan_limit') notice.append(' ', planAdvice());
     notice.hidden = false;
   }
   first?.focus();
@@ -91,7 +100,12 @@ export function toast(message, { error = false } = {}) {
   region.append(item);
   setTimeout(() => { item.remove(); if (!region.children.length) region.hidePopover(); }, error ? 7000 : 4000);
 }
-export const report = (error) => { if (error.status !== 401 && error.code !== 'two_factor_required') toast(error.message, { error: true }); };
+export function report(error) {
+  if (error.status === 401 || error.code === 'two_factor_required') return;
+  if (error.code !== 'plan_limit') toast(error.message, { error: true });
+  else if (isOwner()) openForm({ title: 'Your plan is at its limit', body: h('p', null, error.message), submit: 'See plans', onSubmit: () => go('/settings/plan') });
+  else toast(`${error.message} ${planAdvice()}`, { error: true });
+}
 
 /** Opens a menu under its button. Items: { label, onSelect, danger }. */
 export function openMenu(anchor, items) {

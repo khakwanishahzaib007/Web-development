@@ -1,0 +1,37 @@
+# One server: ClinicOS, and Caddy in front of it for HTTPS. DEPLOY.md has the steps.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      PORT: "3000"
+      DB_PATH: /data/clinicos.db
+      BACKUP_DIR: /data/backups
+      TRUST_PROXY: "1" # Caddy is the one proxy in front
+      APP_URL: ${APP_URL:-https://${DOMAIN:?Set DOMAIN in .env}}
+      ALLOWED_ORIGIN: ${ALLOWED_ORIGIN:-https://${DOMAIN}}
+    volumes:
+      - clinicos-data:/data # the database and its backups. "docker compose down -v" deletes them
+    expose:
+      - "3000" # reachable by Caddy only, not from the internet
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data # certificates
+
+volumes:
+  clinicos-data:
+  caddy-data:

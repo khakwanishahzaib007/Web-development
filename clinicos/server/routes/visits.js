@@ -27,7 +27,13 @@ export function visitRoutes({ events }) {
     const input = parse(visitInput, req.body);
     const plain = ({ drug, dose, frequency, duration, instructions }) => ({ drug, dose, frequency, duration, instructions });
     const detail = changedFields({ ...visit, prescriptions: visit.prescriptions.map(plain) }, { ...input, prescriptions: input.prescriptions.map(plain) });
-    await req.recorded('visit.update', () => req.store.visits.save(visit.id, input), () => detail && { patient_id: visit.patient_id, subject: visit.visit_date, detail });
+    const about = { patient_id: visit.patient_id, subject: visit.visit_date, entity_id: visit.id };
+    const [had, has] = [visit.prescriptions.length, input.prescriptions.length];
+    // The prescription gets an entry of its own: how many medicines, never which.
+    await req.recorded('visit.update', () => req.store.visits.save(visit.id, input), () => [
+      detail && { ...about, detail },
+      detail.split(', ').includes('prescriptions') && { ...about, action: !had ? 'prescription.create' : has ? 'prescription.update' : 'prescription.remove', detail: has ? `${has} ${has === 1 ? 'medicine' : 'medicines'}` : null, metadata: { medicines: has } },
+    ]);
     events.publish(req.clinic.id, 'visits');
     res.json(await req.store.visits.find(visit.id));
   });

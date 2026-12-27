@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { allow } from '../auth.js';
 import { notFound } from '../lib/errors.js';
+import { hasFeature } from '../services/plans.js';
+
+const STANDARD_COLOUR = '#0b5d4b';
 
 /** What the printable documents show, and nothing more. */
 export function printRoutes() {
@@ -8,7 +11,8 @@ export function printRoutes() {
   const header = async (req) => {
     const { logo_url } = await req.store.staff.branding();
     const { name, address, phone, currency, brand_color, footer_note } = req.clinic;
-    return { name, address, phone, currency, brand_color, footer_note, logo_url };
+    const own = await hasFeature(req.store, 'branding'); // kept while a plan does not include it, but not printed
+    return { name, address, phone, currency, brand_color: own ? brand_color : STANDARD_COLOUR, footer_note, logo_url: own ? logo_url : null };
   };
   const doctor = async (req, visit) => {
     const { full_name, specialty, credentials } = await req.store.staff.findAny(visit.doctor_id);
