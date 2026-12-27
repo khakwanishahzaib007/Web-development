@@ -18,7 +18,7 @@ before(async () => { app = await startApp(); });
 after(async () => { await app.close(); rmSync(dir, { recursive: true }); });
 
 const PASSWORD = 'demo1234';
-const okafor = { email: 'okafor@demo.clinic', password: PASSWORD };
+const raza = { email: 'raza@demo.clinic', password: PASSWORD };
 const audit = async (owner, query = '') => (await owner.get(`/api/admin/audit${query}`)).body.entries;
 /** Turns two-factor on and returns what the authenticator app would know. */
 async function enrol(client) {
@@ -47,7 +47,7 @@ test('two-factor stands between the password and a session', async () => {
   assert.equal((await stale.get('/api/patients')).status, 401, 'other sessions end');
 
   const c = app.client();
-  const first = await c.post('/api/auth/login', okafor);
+  const first = await c.post('/api/auth/login', raza);
   assert.equal(first.body.needs_code, true);
   assert.equal(first.headers.get('set-cookie'), null);
   const { ticket } = first.body;
@@ -64,13 +64,13 @@ test('two-factor stands between the password and a session', async () => {
   // A reset link alone does not get past it either.
   const owner = await app.owner();
   const { staff } = (await owner.get('/api/admin/staff')).body;
-  const me = staff.find((s) => s.email === okafor.email);
+  const me = staff.find((s) => s.email === raza.email);
   assert.ok(!JSON.stringify(staff).includes(secret));
   const { token } = (await owner.post(`/api/admin/staff/${me.id}/link`)).body;
   assert.equal((await app.client().post('/api/auth/link', { token, password: 'a brand new one' })).body.needs_code, true);
   // The owner can clear it for someone who lost their phone.
   assert.equal((await owner.post(`/api/admin/staff/${me.id}/clear-two-factor`)).status, 200);
-  assert.equal((await app.client().post('/api/auth/login', { ...okafor, password: 'a brand new one' })).body.user.two_factor, false);
+  assert.equal((await app.client().post('/api/auth/login', { ...raza, password: 'a brand new one' })).body.user.two_factor, false);
 });
 
 test('a clinic can require two-factor, without locking its owner out', async () => {
@@ -90,7 +90,7 @@ test('a clinic can require two-factor, without locking its owner out', async () 
 });
 
 test('repeated wrong passwords pause the account without saying so', async () => {
-  const wrong = { email: 'fischer@demo.clinic', password: 'nope' };
+  const wrong = { email: 'malik@demo.clinic', password: 'nope' };
   const messages = new Set();
   for (let i = 0; i < 8; i++) messages.add((await app.client().post('/api/auth/login', wrong)).body.error.message);
   const paused = await app.client().post('/api/auth/login', { ...wrong, password: PASSWORD });
@@ -112,7 +112,7 @@ test('the audit log records who opened and changed what, without clinical conten
   await desk.put(path, { ...patient, address: 'SECRET-ADDRESS 9', allergies: ['SECRET-ALLERGY'] });
   const entries = await audit(owner, `?patient=${patient.id}`);
   assert.deepEqual(entries.map((e) => [e.action, e.actor_name, e.detail]), [
-    ['patient.update', 'Marisol Vega', 'address, allergies'], ['patient.view', 'Marisol Vega', null],
+    ['patient.update', 'Ayesha Khan', 'address, allergies'], ['patient.view', 'Ayesha Khan', null],
   ], 'refreshes and unchanged saves add nothing');
   const everything = await app.db.all('SELECT * FROM audit_log');
   assert.doesNotMatch(JSON.stringify(everything), /SECRET|demo1234|nope/);
@@ -144,7 +144,7 @@ test('clinical text is unreadable in the file, tied to its clinic, and survives 
   const file = join(dir, 'sealed.db');
   const own = await startApp({ file });
   const doctor = await own.doctor();
-  const patient = (await doctor.get('/api/patients?q=Amara')).body.rows[0];
+  const patient = (await doctor.get('/api/patients?q=Amna')).body.rows[0];
   assert.deepEqual(patient.allergies, ['Penicillin']);
   const clinic = await findDemoClinic(own.db);
   // A row as an older version would have left it.

@@ -8,18 +8,18 @@ let page;
 let form;
 before(async () => {
   app = await startApp();
-  page = (await app.client().get('/api/public/harbour-street')).body;
+  page = (await app.client().get('/api/public/gulberg-family')).body;
   const service = page.services.find((s) => s.name === 'Annual health check');
   form = { doctor_id: service.doctor_id, service_id: service.id, date: addDays(page.today, 3), full_name: 'Online Person', phone: '+1 555 777 8888' };
 });
 after(() => app.close());
-const base = '/api/public/harbour-street';
+const base = '/api/public/gulberg-family';
 const slots = async (f) => (await app.client().get(`${base}/slots?doctor_id=${f.doctor_id}&service_id=${f.service_id}&date=${f.date}`)).body.slots;
 
 test('the public page exposes no staff or patient details', () => {
   assert.equal(page.doctors.length, 2);
   assert.ok(!page.services.some((s) => s.name === 'Tooth extraction'), 'non-bookable services are hidden');
-  assert.doesNotMatch(JSON.stringify(page), /@|password|Nwosu/);
+  assert.doesNotMatch(JSON.stringify(page), /@|password|Javed/);
 });
 
 test('a public booking lands in the clinic queue and announces itself live', async () => {
@@ -79,10 +79,10 @@ test('a rush of bookings, walk-ins and stock changes stays consistent', async ()
 test('returning patients are matched by name and phone; relatives sharing a phone are not', async () => {
   const count = async () => (await app.db.get('SELECT COUNT(*) AS n FROM patients')).n;
   const before = await count();
-  const book = (full_name, time) => app.client().post(`${base}/book`, { ...form, date: addDays(page.today, 6), time, full_name, phone: '555-010-2231' });
-  assert.equal((await book('amara nwosu', '09:00')).status, 201);
+  const book = (full_name, time) => app.client().post(`${base}/book`, { ...form, date: addDays(page.today, 6), time, full_name, phone: '0399-555-2231' });
+  assert.equal((await book('amna javed', '09:00')).status, 201);
   assert.equal(await count(), before);
-  assert.equal((await book('Ada Nwosu', '11:00')).status, 201);
+  assert.equal((await book('Ada Javed', '11:00')).status, 201);
   assert.equal(await count(), before + 1);
 });
 

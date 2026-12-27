@@ -38,7 +38,7 @@ export async function billingView(root) {
       replace(table, data.invoices.length ? h('div', { class: 'table-wrap' }, h('table', null,
         h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Invoice'), h('th', { scope: 'col' }, 'Patient'), h('th', { scope: 'col' }, 'Date'), h('th', { scope: 'col', class: 'right' }, 'Total'), h('th', { scope: 'col', class: 'right' }, 'Balance'), h('th', { scope: 'col' }, 'Status'), h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, 'Print')))),
         h('tbody', null, data.invoices.map((i) => h('tr', { class: 'row-link', onClick: (e) => { if (!e.target.closest('a')) go(`/billing/${i.id}`); } },
-          h('td', { class: 'num' }, h('a', { class: 'name', href: `/billing/${i.id}` }, invoiceNo(i.number))), h('td', null, i.patient_name), h('td', { class: 'num nowrap' }, shortDate(i.issued_on)),
+          h('td', { class: 'num nowrap' }, h('a', { class: 'name', href: `/billing/${i.id}` }, invoiceNo(i.number))), h('td', null, i.patient_name), h('td', { class: 'num nowrap' }, shortDate(i.issued_on)),
           h('td', { class: 'num right' }, money(i.total_cents)), h('td', { class: 'num right' }, money(i.total_cents - i.paid_cents)), h('td', null, pill(i.status, STATUS[i.status])),
           h('td', { class: 'right' }, h('a', { class: 'btn btn-quiet btn-icon', href: `/print/invoice/${i.id}`, target: '_blank', rel: 'noopener', title: 'Print receipt', 'aria-label': `Print receipt ${invoiceNo(i.number)}` }, icon('print')))))))) : empty('No invoices here', 'Change the filter, or create one from a finished visit.'));
     } catch (error) { report(error); }

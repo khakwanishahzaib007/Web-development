@@ -46,7 +46,7 @@ test('the data layer itself refuses unscoped and cross-clinic writes', async () 
 
 test('each role reaches only what it should', async () => {
   const people = { owner: await app.owner(), doctor: await app.doctor(), desk: await app.desk() };
-  const visit = (await people.doctor.get('/api/appointments')).body.appointments.find((a) => a.visit_id && a.doctor_name.includes('Okafor'));
+  const visit = (await people.doctor.get('/api/appointments')).body.appointments.find((a) => a.visit_id && a.doctor_name.includes('Raza'));
   const expected = {
     '/api/appointments': [200, 200, 200], '/api/patients': [200, 200, 200],
     [`/api/visits/${visit.visit_id}`]: [200, 200, 403],
@@ -74,9 +74,9 @@ test('sessions: anonymous, forged, tampered and deactivated users are refused', 
   assert.equal((await withToken(jwt.sign({ clinic: rival.clinicId, version: 1 }, 'x'.repeat(40), { subject: owner.id, audience: 'session' }))).status, 401);
 
   const dentist = await app.dentist();
-  await app.db.run('UPDATE users SET active = 0 WHERE email = :e', { e: 'fischer@demo.clinic' });
+  await app.db.run('UPDATE users SET active = 0 WHERE email = :e', { e: 'malik@demo.clinic' });
   assert.equal((await dentist.get('/api/patients')).status, 401);
-  await app.db.run('UPDATE users SET active = 1 WHERE email = :e', { e: 'fischer@demo.clinic' });
+  await app.db.run('UPDATE users SET active = 1 WHERE email = :e', { e: 'malik@demo.clinic' });
   const session = (await app.client().post('/api/auth/login', { email: 'owner@demo.clinic', password: 'demo1234' })).headers.get('set-cookie');
   assert.match(session, /HttpOnly/);
   assert.match(session, /SameSite=Lax/);

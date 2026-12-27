@@ -41,16 +41,26 @@ export function signupView(root, onSignedIn) {
   const practises = h('input', { type: 'checkbox', name: 'practises', onChange: () => { specialty.hidden = !practises.checked; } });
   const zones = timezones();
   const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const timezone = select('timezone', zones, { value: zones.some(([z]) => z === here) && here !== 'UTC' ? here : 'Asia/Karachi' });
+  const currency = select('currency', currencies());
+  const code = input('country_code', { inputmode: 'numeric', placeholder: '92' });
+  // Rupees and +92 come with Pakistan's time zone. Elsewhere the code is left empty, because a wrong one would send messages to strangers.
+  let chosen = false; // the owner's own choice is never overwritten
+  for (const el of [currency, code]) el.addEventListener('input', () => { chosen = true; });
+  const suggest = () => { if (chosen) return; const pakistan = timezone.value === 'Asia/Karachi'; currency.value = pakistan ? 'PKR' : 'USD'; code.value = pakistan ? '92' : ''; };
+  timezone.addEventListener('change', suggest);
+  suggest();
   showPreview();
   const form = sessionForm('Create clinic', async (f) => {
     const session = await api.post('/auth/signup', {
-      ...Object.fromEntries(['clinic_name', 'slug', 'timezone', 'currency', 'full_name', 'email', 'password'].map((n) => [n, f[n].value])),
+      ...Object.fromEntries(['clinic_name', 'slug', 'timezone', 'currency', 'country_code', 'full_name', 'email', 'password'].map((n) => [n, f[n].value])),
       practises: practises.checked, specialty: practises.checked ? f.specialty.value : null,
     });
     return session;
   }, (session) => { history.replaceState(null, '', '/today'); onSignedIn(session); },
   h('h2', null, 'Your clinic'), field('Clinic name', name), field('Booking address', slug, { hint: preview }),
-  h('div', { class: 'form-grid' }, field('Time zone', select('timezone', zones, { value: zones.some(([z]) => z === here) ? here : 'UTC' })), field('Currency', select('currency', currencies(), { value: 'USD' }))),
+  h('div', { class: 'form-grid' }, field('Time zone', timezone), field('Currency', currency)),
+  field('Country code', code, { optional: true, hint: 'For WhatsApp reminders to numbers saved without one. Pakistan is 92.' }),
   h('h2', null, 'You, the owner'), field('Full name', input('full_name', { autocomplete: 'name' })), field('Email', input('email', { type: 'email', autocomplete: 'username' })),
   field('Password', input('password', { type: 'password', autocomplete: 'new-password' }), { hint: 'At least 10 characters.' }),
   h('label', { class: 'check' }, practises, h('span', null, 'I see patients myself')), specialty);

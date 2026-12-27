@@ -13,14 +13,14 @@ const hashToken = (token) => createHash('sha256').update(token).digest('hex');
 const emailTaken = () => new HttpError(409, 'That email already has an account.', { email: 'That email already has an account.' });
 
 /** Registers a clinic and its first owner. */
-export async function registerClinic(db, notify, { clinic_name, slug, timezone, currency, password, ...owner }, ip) {
+export async function registerClinic(db, notify, { clinic_name, slug, timezone, currency, country_code, password, ...owner }, ip) {
   const password_hash = await hashPassword(password); // slow on purpose, so done before the write lock
   return db.tx(async () => {
     if (await findClinicBySlug(db, slug)) {
       throw new HttpError(409, 'That booking address is taken.', { slug: 'That address is taken. Try adding your street or city.' });
     }
     if (await findUserByEmail(db, owner.email)) throw emailTaken();
-    const clinicId = await createClinic(db, { name: clinic_name, slug, timezone, currency });
+    const clinicId = await createClinic(db, { name: clinic_name, slug, timezone, currency, country_code });
     const store = createStore(db, clinicId);
     const id = await store.staff.createUser({ ...owner, role: 'owner', password_hash });
     const user = await store.staff.find(id);

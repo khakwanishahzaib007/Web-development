@@ -83,6 +83,11 @@ test('demo copies sharing a database show the same data, start afresh daily, and
   assert.equal((await db.get('SELECT COUNT(*) AS n FROM clinics')).n, 1);
   assert.equal((await db.get(`SELECT COUNT(*) AS n FROM inventory_transactions WHERE type = 'restock'`)).n, 10, 'only the seeded ones are left');
 
+  // The demo clinic of an older version, made today.
+  await db.run(`UPDATE clinics SET slug = 'old-demo'`);
+  await (await copy())('GET', '/auth/options');
+  assert.deepEqual((await db.all('SELECT slug FROM clinics')).map((x) => x.slug), ['gulberg-family']);
+
   await db.run('UPDATE clinics SET created_at = :t', { t: new Date(Date.now() - 864e5).toISOString() });
   await createClinic(db, { slug: 'real', name: 'Real Clinic', timezone: 'UTC' });
   const d = await copy();
