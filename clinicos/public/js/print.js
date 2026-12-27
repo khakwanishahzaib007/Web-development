@@ -1,7 +1,6 @@
 import { api } from './api.js';
 import { h, icon, replace } from './dom.js';
 import { age, invoiceNo, money, mrn, setCurrency, shortDate } from './format.js';
-import { HEADINGS, toUrdu } from './urdu.js';
 
 const root = document.getElementById('document');
 const [, , kind, id] = location.pathname.split('/');
@@ -19,23 +18,13 @@ const parties = (patient, doctor, seen) => h('section', { class: 'parties' },
   h('div', null, h('h3', null, seen), h('strong', null, doctor.full_name), doctor.specialty && h('p', null, doctor.specialty), doctor.credentials && h('p', null, doctor.credentials)));
 const footnote = (c) => c.footer_note && h('p', { class: 'footnote' }, c.footer_note);
 
-const PATIENT_FIELDS = ['frequency', 'duration', 'instructions'];
-/** How to take each medicine, in Urdu. Words without a translation stay as the doctor wrote them. */
-const urduSection = (d) => h('section', { class: 'urdu', dir: 'rtl', lang: 'ur' }, h('h3', null, HEADINGS.title),
-  h('table', null, h('thead', null, h('tr', null, ['medicine', ...PATIENT_FIELDS].map((f) => h('th', { scope: 'col' }, HEADINGS[f])))),
-    h('tbody', null, d.medicines.map((m) => h('tr', null, h('td', null, h('bdi', { class: 'latin medicine', dir: 'ltr', lang: 'en' }, [m.drug, m.dose].filter(Boolean).join(' '))),
-      PATIENT_FIELDS.map((f) => { const urdu = m[f] && toUrdu(f, m[f]); return h('td', null, urdu || (m[f] && h('bdi', { class: 'latin', dir: 'ltr', lang: 'en' }, m[f]))); }))))),
-  d.visit.follow_up_on && h('p', null, h('strong', null, `${HEADINGS.next}: `), new Date(`${d.visit.follow_up_on}T12:00:00`).toLocaleDateString('ur-PK-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' })));
-const untranslated = (d) => [...new Set(d.medicines.flatMap((m) => PATIENT_FIELDS.filter((f) => m[f] && !toUrdu(f, m[f])).map((f) => m[f])))];
-
-function prescription(d, { urdu }) {
+function prescription(d) {
   return { title: `Prescription ${mrn(d.patient.mrn)} ${d.visit.date}`, back: null, content: [letterhead(d.clinic),
     h('div', { class: 'doc-title' }, h('div', null, h('h2', null, 'Prescription'), h('p', null, shortDate(d.visit.date)))), parties(d.patient, d.doctor, 'Prescribed by'),
     d.patient.allergies.length ? h('p', { class: 'allergies' }, h('strong', null, 'Allergic to '), d.patient.allergies.join(', ')) : h('p', { class: 'no-allergies' }, 'No allergies recorded'),
     d.medicines.length ? h('table', null, h('thead', null, h('tr', null, ['Medicine', 'Dosage', 'Frequency', 'Duration', 'Notes'].map((t) => h('th', { scope: 'col' }, t)))),
-      h('tbody', null, d.medicines.map((m) => h('tr', null, h('td', { class: 'medicine' }, m.drug), h('td', null, m.dose ?? ''), h('td', null, m.frequency ?? ''), h('td', null, m.duration ?? ''), h('td', { dir: 'auto' }, m.instructions ?? ''))))) : h('p', null, 'No medicines were prescribed at this visit.'),
+      h('tbody', null, d.medicines.map((m) => h('tr', null, h('td', { class: 'medicine' }, m.drug), h('td', null, m.dose ?? ''), h('td', null, m.frequency ?? ''), h('td', null, m.duration ?? ''), h('td', null, m.instructions ?? ''))))) : h('p', null, 'No medicines were prescribed at this visit.'),
     d.visit.follow_up_on && h('p', { class: 'follow-up' }, h('strong', null, 'Next visit: '), shortDate(d.visit.follow_up_on)),
-    urdu && d.medicines.length > 0 && urduSection(d),
     h('footer', { class: 'close' }, h('div', { class: 'signature' }, h('strong', null, d.doctor.full_name), h('p', null, 'Signature')), footnote(d.clinic))] };
 }
 function receipt(d) {
@@ -69,29 +58,13 @@ async function draw() {
   setCurrency(data.clinic.currency);
   document.documentElement.style.setProperty('--accent', data.clinic.brand_color);
   document.documentElement.style.setProperty('--accent-text', contrastOnWhite(data.clinic.brand_color) >= 4.5 ? data.clinic.brand_color : '#13211d');
+  const { title, content } = build(data);
+  document.title = title; // becomes the suggested file name
+  const fit = h('div', { class: 'fit' }, content);
   const button = h('button', { class: 'btn btn-primary', type: 'button', onClick: () => window.print() }, icon('print'), 'Print or save as PDF');
-  const stage = h('div', { class: 'stage' });
-  const notice = h('p', { class: 'tools-notice', role: 'status', hidden: true });
-  const offersUrdu = kind === 'prescription' && data.medicines.length > 0;
-  let urdu = offersUrdu && (localStorage.getItem('clinicos.rx-urdu') ?? String(data.clinic.urdu)) === 'true';
-  const paint = async () => {
-    const { title, content } = build(data, { urdu });
-    document.title = title; // becomes the suggested file name
-    const fit = h('div', { class: 'fit' }, content);
-    replace(stage, h('main', { class: 'sheet' }, fit));
-    const missing = urdu ? untranslated(data) : [];
-    notice.hidden = !missing.length;
-    notice.textContent = `Not translated, so shown in English: ${missing.map((t) => `“${t}”`).join(', ')}. You can type Urdu in the prescription yourself.`;
-    await Promise.all([document.fonts.ready, ...[...fit.querySelectorAll('img')].map((img) => img.decode().catch(() => img.remove()))]);
-    fitToPage(fit);
-  };
-  const choice = offersUrdu && h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: urdu, onChange: (e) => {
-    urdu = e.currentTarget.checked;
-    localStorage.setItem('clinicos.rx-urdu', String(urdu)); // this computer's choice from now on
-    paint();
-  } }), h('span', null, 'Add Urdu instructions'));
-  replace(root, h('div', { class: 'tools' }, button, choice, h('button', { class: 'btn', type: 'button', onClick: () => window.close() }, 'Close'), notice), stage);
-  await paint();
+  replace(root, h('div', { class: 'tools' }, button, h('button', { class: 'btn', type: 'button', onClick: () => window.close() }, 'Close')), h('div', { class: 'stage' }, h('main', { class: 'sheet' }, fit)));
+  await Promise.all([document.fonts.ready, ...[...fit.querySelectorAll('img')].map((img) => img.decode().catch(() => img.remove()))]);
+  fitToPage(fit);
   document.documentElement.dataset.ready = 'true';
   button.focus();
 }

@@ -1,12 +1,9 @@
-@font-face { font-family: 'Noto Nastaliq Urdu'; font-weight: 400; font-display: swap; src: url('/fonts/noto-nastaliq-urdu.woff2') format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
-@font-face { font-family: 'Noto Nastaliq Urdu'; font-weight: 700; font-display: swap; src: url('/fonts/noto-nastaliq-urdu-bold.woff2') format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
 /* One A4 sheet: shown as paper on screen, and exactly the same on paper. */
 @page { size: A4; margin: 14mm 16mm; }
 :root { --accent: #0b5d4b; --accent-text: #0b5d4b; }
 .tools { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s3); background: var(--surface); border-bottom: 1px solid var(--line); }
-.tools-notice { flex-basis: 100%; text-align: center; color: var(--waiting); }
 .stage { padding: var(--s5) var(--s3); overflow-x: auto; }
-.sheet { width: 210mm; min-height: 297mm; margin: 0 auto; padding: 14mm 16mm; background: #fff; color: #13211d; box-shadow: 0 2px 16px rgb(19 33 29 / .16); font-family: 'Atkinson Hyperlegible Next', 'Noto Nastaliq Urdu', sans-serif; font-size: 10.5pt; line-height: 1.45; }
+.sheet { width: 210mm; min-height: 297mm; margin: 0 auto; padding: 14mm 16mm; background: #fff; color: #13211d; box-shadow: 0 2px 16px rgb(19 33 29 / .16); font-size: 10.5pt; line-height: 1.45; }
 .fit { display: flex; flex-direction: column; min-height: 268mm; }
 .letterhead { display: flex; justify-content: space-between; align-items: center; gap: 10mm; padding-bottom: 5mm; border-bottom: 1.2mm solid var(--accent); }
 .letterhead .identity { display: flex; align-items: center; gap: 5mm; min-width: 0; }
@@ -38,11 +35,6 @@
 .stamp[data-status='partial'] { color: #8a4b00; }
 .stamp[data-status='pending'] { color: #ab1f1a; }
 .follow-up { margin-top: 6mm; }
-/* Nastaliq slopes and stacks, so it needs far more line height than Latin type. */
-.urdu { margin-top: 7mm; font-family: 'Noto Nastaliq Urdu', 'Atkinson Hyperlegible Next', sans-serif; font-size: 11.5pt; line-height: 2.1; break-inside: avoid; }
-.urdu h3 { font-size: 13pt; line-height: 2.1; }
-.urdu th { text-align: start; font-size: 10pt; }
-.urdu .latin { font-family: 'Atkinson Hyperlegible Next', sans-serif; font-size: 10.5pt; line-height: 1.45; }
 .close { margin-top: auto; padding-top: 14mm; break-inside: avoid; }
 .signature { width: 70mm; margin: 0 0 8mm auto; padding-top: 2mm; border-top: .3mm solid #13211d; }
 .footnote { padding-top: 3mm; border-top: .2mm solid #d6deda; text-align: center; font-size: 9pt; color: #4d5c57; white-space: pre-line; }
