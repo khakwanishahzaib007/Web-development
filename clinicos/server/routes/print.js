@@ -8,8 +8,7 @@ export function printRoutes() {
   const header = async (req) => {
     const { logo_url } = await req.store.staff.branding();
     const { name, address, phone, currency, brand_color, footer_note } = req.clinic;
-    // Where Urdu instructions are printed unless this computer has chosen otherwise.
-    return { name, address, phone, currency, brand_color, footer_note, logo_url, urdu: req.clinic.country_code === '92' };
+    return { name, address, phone, currency, brand_color, footer_note, logo_url };
   };
   const doctor = async (req, visit) => {
     const { full_name, specialty, credentials } = await req.store.staff.findAny(visit.doctor_id);

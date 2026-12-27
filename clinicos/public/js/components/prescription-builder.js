@@ -1,9 +1,9 @@
 import { h, icon } from '../dom.js';
 import { input, uid } from '../ui.js';
-import { INSTRUCTIONS } from '../urdu.js';
 
 const DRUGS = ['Amlodipine', 'Amoxicillin', 'Atorvastatin', 'Azithromycin', 'Cetirizine', 'Chlorhexidine mouthwash', 'Clindamycin', 'Ibuprofen', 'Lisinopril', 'Losartan', 'Metformin', 'Metronidazole', 'Mometasone nasal spray', 'Naproxen', 'Omeprazole', 'Paracetamol', 'Prednisolone', 'Salbutamol inhaler', 'Sertraline', 'Sodium fluoride toothpaste'];
 const FREQUENCIES = ['Once daily', 'Twice daily', 'Three times daily', 'Four times daily', 'Every 4 hours', 'Every 6 hours', 'Every 8 hours', 'At bedtime', 'If needed'];
+const INSTRUCTIONS = ['Take with food', 'Take after food', 'Take before food', 'Take on an empty stomach', 'Take with plenty of water', 'Take at the same time each morning', 'Finish the full course', 'Shake well before use', 'Rinse your mouth, do not swallow', 'May cause drowsiness, do not drive', 'For external use only'];
 const DURATIONS = ['3 days', '5 days', '7 days', '10 days', '14 days', '30 days', '90 days'];
 
 export function prescriptionBuilder(items, onChange) {
@@ -14,7 +14,7 @@ export function prescriptionBuilder(items, onChange) {
     const row = h('li', { class: 'rx-row' },
       cell('Medicine', 'drug', item.drug, { list: ids.drug }), cell('Dose', 'dose', item.dose, { placeholder: '500 mg' }),
       cell('Frequency', 'frequency', item.frequency, { list: ids.frequency }), cell('Duration', 'duration', item.duration, { list: ids.duration }),
-      cell('Instructions', 'instructions', item.instructions, { list: ids.instructions, dir: 'auto', placeholder: 'Take with food' }),
+      cell('Instructions', 'instructions', item.instructions, { list: ids.instructions, placeholder: 'Take with food' }),
       h('button', { class: 'btn btn-quiet btn-icon rx-remove', type: 'button', 'aria-label': 'Remove medicine', onClick: () => { row.remove(); onChange(); } }, icon('close')));
     rows.append(row);
     return row;
@@ -32,4 +32,4 @@ export function prescriptionBuilder(items, onChange) {
 
 export const prescriptionList = (items) => h('ul', { class: 'rx-list' }, items.map((p) => h('li', null,
   h('strong', null, [p.drug, p.dose].filter(Boolean).join(' ')), h('span', null, [p.frequency, p.duration && `for ${p.duration}`].filter(Boolean).join(' ')),
-  p.instructions && h('span', { class: 'muted', dir: 'auto' }, p.instructions))));
+  p.instructions && h('span', { class: 'muted' }, p.instructions))));

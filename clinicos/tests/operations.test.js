@@ -111,7 +111,6 @@ test('branding and wording reach documents and messages', async () => {
   assert.deepEqual([rx.clinic.name, rx.clinic.brand_color, rx.clinic.footer_note, rx.clinic.logo_url], ['Harbour Dental', '#7a1f5c', 'Get well soon.', logo_url], 'fields left out are kept');
   assert.match(rx.doctor.credentials, /Reg\. no\./);
   assert.ok(rx.medicines.length);
-  assert.equal(rx.clinic.urdu, true, 'offered first in Pakistan');
   assert.ok(!('notes' in rx.visit) && !('diagnosis' in rx.visit));
   const receipt = (await desk.get(`/api/print/invoice/${done.invoice_id}`)).body;
   assert.equal(receipt.invoice.status, 'paid');

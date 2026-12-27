@@ -7,7 +7,7 @@ Stage 3: audit log, two-factor sign-in, screen lock, encryption at rest, backups
 Stage 4: email, with confirmations, reminders, invitations and password resets.
 Stage 5: printable prescriptions and receipts, inventory, WhatsApp and SMS reminders, clinic branding.
 Stage 6: moving appointments, time off.
-Stage 7: ready for Pakistan, with rupees and +92 as defaults, and Urdu instructions on prescriptions.
+Stage 7: ready for Pakistan, with rupees and +92 as defaults.
 
 ## Run it
 
@@ -103,8 +103,6 @@ Add `--clear-two-factor` if they also lost their phone and recovery codes.
 **Moving and time off.** A booked or missed appointment can move to another time, or another doctor who offers the service; it stays the same record. Time off covers one doctor or the whole clinic, for whole days or some hours. It closes those times at the desk and online, and lists the booked patients who need another time, but moves nobody by itself. Reception and the owner manage everyone's time off, doctors only their own.
 
 **Documents** are at `/print/prescription/:visitId` and `/print/invoice/:invoiceId`: one A4 page each, saved as PDF from the browser's print dialog. Long ones shrink by up to 30% to stay on one page, then run on. They take the logo, accent colour, contact details and footer note from Settings, Clinic. A prescription leaves out the diagnosis and notes. Reception cannot open prescriptions.
-
-**Urdu instructions** are a second table on the prescription: how often, for how long and how to take each medicine. *Add Urdu instructions* above the page turns them on or off for that computer; clinics with country code 92 start with them on. The phrases are a fixed list in `public/js/urdu.js`, matched word for word. Anything else is printed as the doctor wrote it, and a notice on screen, not on paper, says so. Doctors can also type Urdu into any field. **Have a doctor who reads Urdu check that list before using it with patients.**
 
 **Inventory** quantities only change through a restock, a deduction or a corrected count, each written to `inventory_transactions` in the same step, so an item's quantity always equals the sum of its history. Items are removed, not deleted.
 
