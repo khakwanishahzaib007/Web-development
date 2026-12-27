@@ -128,7 +128,7 @@ export async function inviteStaff(db, store, notify, clinic, person) {
 /** Stops a change that would strand booked patients with nobody to see them. */
 async function assertNoOpenWork(store, clinic, user) {
   const open = await store.appointments.openForDoctor(user.id, clinicNow(clinic.timezone).date);
-  if (open) throw conflict(`${user.full_name} still has ${open} open ${open === 1 ? 'appointment' : 'appointments'}. Finish or cancel ${open === 1 ? 'it' : 'them'} first.`);
+  if (open) throw conflict(`${user.full_name} still has ${open} open ${open === 1 ? 'appointment' : 'appointments'}. Finish, move or cancel ${open === 1 ? 'it' : 'them'} first.`);
 }
 async function assertOwnerRemains(store, user) {
   if (user.role === 'owner' && user.active && !(await store.staff.otherActiveOwners(user.id))) {

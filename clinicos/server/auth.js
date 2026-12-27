@@ -10,6 +10,7 @@ const TICKET_SECONDS = 5 * 60;
 /** Who may do what. Routes name a permission, never a role. */
 const PERMISSIONS = {
   'queue:read': ['owner', 'doctor', 'receptionist'],
+  'schedule:manage': ['owner', 'receptionist'],
   'queue:write': ['owner', 'doctor', 'receptionist'],
   'patients:read': ['owner', 'doctor', 'receptionist'],
   'patients:write': ['owner', 'doctor', 'receptionist'],

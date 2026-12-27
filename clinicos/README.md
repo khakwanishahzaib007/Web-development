@@ -6,6 +6,7 @@ Stage 2: clinic registration, staff invitations and administration, services and
 Stage 3: audit log, two-factor sign-in, screen lock, encryption at rest, backups.
 Stage 4: email, with confirmations, reminders, invitations and password resets.
 Stage 5: printable prescriptions and receipts, inventory, WhatsApp and SMS reminders, clinic branding.
+Stage 6: moving appointments, time off.
 
 ## Run it
 
@@ -98,6 +99,8 @@ Add `--clear-two-factor` if they also lost their phone and recovery codes.
 
 **Queue**: Scheduled → Checked in → In consultation → Completed, plus No-show and Cancelled. Tokens are issued in arrival order at check-in. Starting a consultation opens a visit, so every consultation can be documented and billed. Changes reach other open screens through server-sent events, which carry no patient data.
 
+**Moving and time off.** A booked or missed appointment can move to another time, or another doctor who offers the service; it stays the same record. Time off covers one doctor or the whole clinic, for whole days or some hours. It closes those times at the desk and online, and lists the booked patients who need another time, but moves nobody by itself. Reception and the owner manage everyone's time off, doctors only their own.
+
 **Documents** are at `/print/prescription/:visitId` and `/print/invoice/:invoiceId`: one A4 page each, saved as PDF from the browser's print dialog. Long ones shrink by up to 30% to stay on one page, then run on. They take the logo, accent colour, contact details and footer note from Settings, Clinic. A prescription leaves out the diagnosis and notes. Reception cannot open prescriptions.
 
 **Inventory** quantities only change through a restock, a deduction or a corrected count, each written to `inventory_transactions` in the same step, so an item's quantity always equals the sum of its history. Items are removed, not deleted.
@@ -120,6 +123,7 @@ Set `SMTP_URL`, `MAIL_FROM` and `APP_URL` (see `.env.example`). Any provider wit
 |---|---|
 | Booking confirmation | A booking is made online or at the desk, and there is an address |
 | Reminder | 2 hours to 3 days before, as the clinic chooses. Skipped if the booking was made later than that, or the patient opted out |
+| New time | An appointment is moved. Its reminder then follows the new time |
 | Cancellation | The clinic cancels a booking the patient had been emailed about |
 | Invitation, password reset | An owner creates one, or someone uses "Forgotten your password?" |
 
@@ -175,4 +179,4 @@ Restoring needs the app stopped, checks the file first, and keeps the database i
 4. Use an encrypted disk, set up off-site backups, and practise a restore.
 5. Have someone independent review the security, and check the health-privacy law where you operate (HIPAA, GDPR or local equivalents). This software alone does not make a clinic compliant.
 
-Not built yet: moving a doctor's appointments to a colleague, holidays and time off, data export or erasure for a patient, retention rules, automatic SMS or WhatsApp sending, stock deducted automatically by a treatment, moving an appointment from the email link (patients cancel and rebook), tax on invoices, subscription billing for clinics. Prescriptions are **not** checked against allergies; allergies are only displayed beside the builder.
+Not built yet: moving many appointments at once, repeating time off, data export or erasure for a patient, retention rules, automatic SMS or WhatsApp sending, stock deducted automatically by a treatment, moving an appointment from the email link (patients cancel and rebook), tax on invoices, subscription billing for clinics. Prescriptions are **not** checked against allergies; allergies are only displayed beside the builder.

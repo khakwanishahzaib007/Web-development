@@ -1,5 +1,6 @@
 import { api } from '../api.js';
-import { loadDirectory, openNewAppointment, openWalkIn } from '../components/appointment-forms.js';
+import { loadDirectory, openMove, openNewAppointment, openWalkIn } from '../components/appointment-forms.js';
+import { openTimeOff } from '../components/time-off.js';
 import { dayCalendar } from '../components/day-calendar.js';
 import { openInvoiceForm } from '../components/invoice-form.js';
 import { openReminder, reminderBadge } from '../components/reminder.js';
@@ -54,7 +55,8 @@ export async function todayView(root) {
       h('section', { class: 'panel', 'aria-labelledby': 'queue-title' }, h('h2', { id: 'queue-title', class: 'panel-title' }, 'Queue'), list),
       h('section', { class: 'panel', 'aria-label': 'Calendar' },
         h('div', { class: 'panel-title cal-bar' }, h('button', { class: 'btn btn-quiet btn-icon', type: 'button', 'aria-label': 'Previous day', onClick: () => showDay(addDays(calendarDate, -1)) }, icon('left')),
-          h('h2', null, dateLabel), h('button', { class: 'btn btn-quiet btn-icon', type: 'button', 'aria-label': 'Next day', onClick: () => showDay(addDays(calendarDate, 1)) }, icon('right')), backToToday), calendar)));
+          h('h2', null, dateLabel), h('button', { class: 'btn btn-quiet btn-icon', type: 'button', 'aria-label': 'Next day', onClick: () => showDay(addDays(calendarDate, 1)) }, icon('right')), backToToday,
+          h('button', { class: 'btn', type: 'button', onClick: () => openTimeOff({ today: day.today, date: calendarDate < day.today ? day.today : calendarDate }).catch(report) }, 'Time off')), calendar)));
 
   function newAppointment() { openNewAppointment({ date: calendarDate, onDone: (a) => showDay(a.appt_date) }).catch(report); }
 
@@ -95,7 +97,11 @@ export async function todayView(root) {
   }
   function moreActions(a) {
     const items = [{ label: 'Open patient record', onSelect: () => go(`/patients/${a.patient_id}`) }];
-    if (a.status === 'scheduled') items.push({ label: 'Mark as no-show', onSelect: () => move(a, 'no_show') }, { label: 'Cancel appointment', danger: true, onSelect: () => askCancel(a) });
+    if (a.status === 'scheduled' || (a.status === 'no_show' && a.source !== 'walk_in')) {
+      items.push({ label: a.status === 'no_show' ? 'Book another time' : 'Move appointment', onSelect: () => openMove(a.id, a.appt_date, { onDone: (moved) => showDay(moved.appt_date) }).catch(report) });
+    }
+    if (a.status === 'scheduled' && a.appt_date <= day.today) items.push({ label: 'Mark as no-show', onSelect: () => move(a, 'no_show') });
+    if (a.status === 'scheduled') items.push({ label: 'Cancel appointment', danger: true, onSelect: () => askCancel(a) });
     if (a.status === 'checked_in') {
       if (a.source !== 'walk_in') items.push({ label: 'Undo check-in', onSelect: () => move(a, 'scheduled') });
       items.push({ label: 'Left without being seen', danger: true, onSelect: () => askCancel(a) });
@@ -154,13 +160,13 @@ export async function todayView(root) {
     backToToday.hidden = isToday;
     const top = calendar.scrollTop;
     replace(calendar, dayCalendar({
-      doctors: doctors.filter((d) => who === 'all' || d.id === who), appointments: visible(day.appointments), nowTime: isToday ? nowTime() : undefined,
+      doctors: doctors.filter((d) => who === 'all' || d.id === who), appointments: visible(day.appointments), timeOff: day.time_off, nowTime: isToday ? nowTime() : undefined,
       onPick: ({ doctorId, time }) => {
         if (calendarDate < day.today) { toast('That day has passed. Choose a later date to book.', { error: true }); return; }
         openNewAppointment({ doctorId, time, date: calendarDate, onDone: (a) => showDay(a.appt_date) }).catch(report);
       },
       onRemind: remind,
-      onOpen: (a) => go(`/patients/${a.patient_id}`),
+      onOpen: (a, anchor) => openMenu(anchor, moreActions(a)),
     }));
     calendar.scrollTop = top;
   }

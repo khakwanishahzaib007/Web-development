@@ -26,6 +26,12 @@ test('the shared demo behaves as one site across copies, and cannot be broken by
   assert.equal(inB.status, 200, 'a session from one copy works in the other');
   assert.deepEqual(inA.body.appointments.map((x) => x.id), inB.body.appointments.map((x) => x.id));
 
+  const version = async () => (await a.call('GET', '/changes', { cookie })).body.version;
+  const seen = await version();
+  const waiting = inA.body.appointments.find((x) => x.status === 'scheduled');
+  assert.equal((await a.call('POST', `/appointments/${waiting.id}/status`, { cookie, body: { status: 'checked_in' } })).status, 200);
+  assert.equal(await version(), seen + 1, 'screens that poll can tell something changed');
+
   const refused = await Promise.all([
     a.call('POST', '/auth/password', { cookie, body: { current: 'demo1234', password: 'taken over now' } }),
     a.call('POST', '/auth/two-factor/start', { cookie, body: { password: 'demo1234' } }),

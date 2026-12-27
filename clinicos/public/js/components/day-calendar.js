@@ -26,7 +26,7 @@ export function layoutLanes(appointments) {
 }
 
 /** One column per doctor. Clicking an empty stretch starts a booking there. */
-export function dayCalendar({ doctors: current, appointments, nowTime, onPick, onOpen, onRemind }) {
+export function dayCalendar({ doctors: current, appointments, timeOff = [], nowTime, onPick, onOpen, onRemind }) {
   // Someone who has left keeps a column on days they had appointments.
   const left = new Map(appointments.filter((a) => !current.some((d) => d.id === a.doctor_id)).map((a) => [a.doctor_id, { id: a.doctor_id, full_name: a.doctor_name, left: true }]));
   const doctors = [...current, ...left.values()];
@@ -40,15 +40,19 @@ export function dayCalendar({ doctors: current, appointments, nowTime, onPick, o
 
   const column = (doctor) => {
     const own = shown.filter((a) => a.doctor_id === doctor.id);
+    const away = timeOff.filter((o) => !o.doctor_id || o.doctor_id === doctor.id).map((o) => {
+      const [start, end] = [Math.max(from, o.start_time ? toMinutes(o.start_time) : 0), Math.min(to, o.end_time ? toMinutes(o.end_time) : 1440)];
+      return end > start && h('div', { class: 'cal-away', style: { top: y(start), height: `${(end - start) * PX_PER_MIN}px` } }, h('span', null, o.doctor_id ? 'Away' : 'Clinic closed', o.note && `: ${o.note}`));
+    });
     return h('div', { class: 'cal-col', onClick: (event) => {
       if (doctor.left || event.target.closest('.cal-item')) return;
       const offset = event.clientY - event.currentTarget.getBoundingClientRect().top;
       onPick({ doctorId: doctor.id, time: toTime(Math.min(1425, from + Math.floor(offset / PX_PER_MIN / 15) * 15)) });
-    } }, layoutLanes(own).map(({ a, start, end, lane, lanes }) => h('div', {
+    } }, away, layoutLanes(own).map(({ a, start, end, lane, lanes }) => h('div', {
       class: 'cal-item', data: { status: a.status },
       title: `${clock(a.start_time)} ${a.patient_name}, ${a.service_name} (${STATUS[a.status]})`,
       style: { top: y(start), height: `${(end - start) * PX_PER_MIN - 2}px`, left: `${(lane / lanes) * 100}%`, width: `calc(${100 / lanes}% - 3px)` },
-    }, h('button', { type: 'button', class: 'cal-open', onClick: () => onOpen(a) }, h('span', { class: 'cal-name' }, a.patient_name), h('span', { class: 'cal-meta num' }, clock(a.start_time)), h('span', { class: 'sr-only' }, `, ${a.service_name}, ${STATUS[a.status]}`)),
+    }, h('button', { type: 'button', class: 'cal-open', 'aria-haspopup': 'menu', onClick: (event) => onOpen(a, event.currentTarget) }, h('span', { class: 'cal-name' }, a.patient_name), h('span', { class: 'cal-meta num' }, clock(a.start_time)), h('span', { class: 'sr-only' }, `, ${a.service_name}, ${STATUS[a.status]}`)),
     h('button', { type: 'button', class: `cal-remind${a.reminded_at ? ' is-done' : ''}`, title: a.reminded_at ? 'Reminder sent. Send another' : 'Send reminder', 'aria-label': `${a.reminded_at ? 'Reminder sent. Send another to' : 'Send reminder to'} ${a.patient_name}`, onClick: () => onRemind(a) }, icon(a.reminded_at ? 'check' : 'message')))));
   };
   const now = nowTime === undefined ? null : toMinutes(nowTime);

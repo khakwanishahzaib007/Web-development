@@ -50,10 +50,11 @@ export function createNotifier({ mailer }) {
     const manage = { label: 'View or cancel appointment', url: link('/appointment', makeToken(store, 'appointment', id)) };
     const content = {
       confirmation: () => compose({ subject: `Appointment booked: ${when}`, heading: 'Your appointment is booked', lines: [`${when}, with ${a.doctor_name} at ${clinic.name}.`, ...place, 'Please check in at reception when you arrive.'], action: manage, footer: ['If you did not book this, use the button above to cancel it.'] }),
+      moved: () => compose({ subject: `Appointment moved: ${when}`, heading: 'Your appointment has a new time', lines: [`It is now ${when}, with ${a.doctor_name} at ${clinic.name}. This replaces the earlier time.`, ...place, 'If this does not suit you, please cancel or call the clinic.'], action: manage, footer: ['Any earlier email about this appointment is out of date.'] }),
       reminder: () => compose({ subject: `Reminder: appointment on ${when}`, heading: 'Your appointment is coming up', lines: [`${when}, with ${a.doctor_name} at ${clinic.name}.`, ...place, 'If you cannot come, please cancel so someone else can have the time.'], action: manage, footer: ['You can stop these reminders from the same page.'] }),
       cancellation: () => compose({ subject: `Appointment cancelled: ${when}`, heading: 'Your appointment is cancelled', lines: [`Your appointment on ${when}, with ${a.doctor_name} at ${clinic.name}, will not go ahead.`, ...place], action: { label: 'Book another time', url: `${mailer.appUrl}/book/${clinic.slug}` }, footer: clinic.phone ? [`Questions? Call ${clinic.name} on ${clinic.phone}.`] : [] }),
     }[kind]();
-    return queue(store, clinic, { kind, dedupe_key: `${kind}:${id}`, patient_id: a.patient_id, appointment_id: id, recipient, expires_at: starts }, content);
+    return queue(store, clinic, { kind, dedupe_key: `${kind}:${id}:${a.appt_date}T${a.start_time}`, patient_id: a.patient_id, appointment_id: id, recipient, expires_at: starts }, content);
   }
 
   return {
@@ -61,6 +62,12 @@ export function createNotifier({ mailer }) {
     onQueued(fn) { wake = fn; },
 
     async booked(store, clinic, id) { return clinic.email_confirmations ? aboutAppointment(store, clinic, id, 'confirmation') : false; },
+    /** Anything still waiting names the old time, so it is dropped first. */
+    async moved(store, clinic, id) {
+      const told = await store.messages.wasTold(id);
+      await store.messages.dropQueued(id);
+      return told || clinic.email_confirmations ? aboutAppointment(store, clinic, id, 'moved') : false;
+    },
     remind: (store, clinic, id) => aboutAppointment(store, clinic, id, 'reminder'),
     /** Only someone we actually wrote to is told it is off. */
     async cancelled(store, clinic, id) {
@@ -104,7 +111,7 @@ export async function queueReminders(db, notify, { createStore, clinics }, now =
       const starts = instantAt(a.appt_date, a.start_time, clinic.timezone).getTime();
       const due = starts - lead;
       // Booked after the reminder would have gone out: the confirmation just told them.
-      if (now.getTime() < due || now.getTime() >= starts || Date.parse(a.created_at) > due) continue;
+      if (now.getTime() < due || now.getTime() >= starts || Date.parse(a.booked_at) > due) continue;
       if (await db.tx(() => notify.remind(store, clinic, a.id))) queued += 1;
     }
   }

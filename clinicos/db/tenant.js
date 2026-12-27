@@ -7,6 +7,7 @@ import { messages } from './repositories/messages.js';
 import { patients } from './repositories/patients.js';
 import { reminders } from './repositories/reminders.js';
 import { staff } from './repositories/staff.js';
+import { timeOff } from './repositories/time-off.js';
 import { visits } from './repositories/visits.js';
 import { sealRow } from './sealed.js';
 
@@ -62,6 +63,7 @@ export function createStore(db, clinicId) {
     appointments: appointments(t),
     visits: visits(t),
     billing: billing(t),
+    timeOff: timeOff(t),
     staff: staff(t),
     messages: messages(t),
     inventory: inventory(t),

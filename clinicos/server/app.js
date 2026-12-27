@@ -18,6 +18,7 @@ import { printRoutes } from './routes/print.js';
 import { publicBookingRoutes } from './routes/public-booking.js';
 import { queueRoutes } from './routes/queue.js';
 import { reminderRoutes } from './routes/reminders.js';
+import { timeOffRoutes } from './routes/time-off.js';
 import { visitRoutes } from './routes/visits.js';
 import { createNotifier } from './services/notify.js';
 
@@ -83,12 +84,14 @@ export function createApp({ db, config, mailer }) {
   api.use('/public', publicBookingRoutes(context));
   api.use('/manage', manageRoutes(context));
   api.use(auth.requireUser, auth.requireTwoFactor);
+  api.get('/changes', allow('queue:read'), (req, res) => res.json({ version: events.version(req.clinic.id) }));
   api.get('/events', allow('queue:read'), (req, res) => events.subscribe(req.clinic.id, req, res));
   api.use('/patients', patientRoutes());
   api.use('/visits', visitRoutes(context));
   api.use('/billing', billingRoutes(context));
   api.use('/inventory', inventoryRoutes(context));
   api.use('/reminders', reminderRoutes(context));
+  api.use('/time-off', timeOffRoutes(context));
   api.use('/print', printRoutes());
   api.use('/admin', adminRoutes(context));
   api.use('/analytics', analyticsRoutes());

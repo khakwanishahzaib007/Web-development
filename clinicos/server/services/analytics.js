@@ -15,6 +15,7 @@ const average = (values) => (values.length ? values.reduce((a, b) => a + b, 0) /
 
 export async function dailyAnalytics(store, clinic, date, now = new Date()) {
   const appointments = (await store.appointments.forDay(date)).filter((a) => a.status !== 'cancelled');
+  const off = await store.timeOff.onDay(date);
   const payments = await store.billing.paymentsOn(date);
   const billed = await store.billing.billedOn(date);
   const waits = (list) => list.filter((a) => a.checked_in_at && a.consult_started_at).map((a) => minutesBetween(a.checked_in_at, a.consult_started_at));
@@ -31,7 +32,10 @@ export async function dailyAnalytics(store, clinic, date, now = new Date()) {
     .map((doctor) => {
     const own = appointments.filter((a) => a.doctor_id === doctor.id);
     const onShift = doctor.work_days && doctor.work_days.split(',').includes(String(weekday(date)));
-    const shift = onShift ? toMinutes(doctor.work_end) - toMinutes(doctor.work_start) : 0;
+    const [opens, closes] = onShift ? [toMinutes(doctor.work_start), toMinutes(doctor.work_end)] : [0, 0];
+    const away = off.filter((o) => !o.doctor_id || o.doctor_id === doctor.id).map((o) => (o.start_time ? [toMinutes(o.start_time), toMinutes(o.end_time)] : [0, 1440]))
+      .map(([from, to]) => [Math.max(from, opens) * 60000, Math.min(to, closes) * 60000]).filter(([from, to]) => to > from);
+    const shift = Math.round(closes - opens - mergedMinutes(away));
     const consulting = mergedMinutes(own.filter((a) => a.consult_started_at).map((a) => [
       Date.parse(a.consult_started_at), a.completed_at ? Date.parse(a.completed_at) : now.getTime(),
     ]));
