@@ -4,6 +4,7 @@ import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { allow, createAuth } from './auth.js';
+import { createBilling } from './billing.js';
 import { createEvents } from './lib/events.js';
 import { demoGuard } from './demo.js';
 import { HttpError } from './lib/errors.js';
@@ -11,6 +12,7 @@ import { adminRoutes } from './routes/admin.js';
 import { analyticsRoutes } from './routes/analytics.js';
 import { authRoutes } from './routes/auth.js';
 import { billingRoutes } from './routes/billing.js';
+import { exportRoutes } from './routes/exports.js';
 import { inventoryRoutes } from './routes/inventory.js';
 import { manageRoutes } from './routes/manage.js';
 import { patientRoutes } from './routes/patients.js';
@@ -20,8 +22,11 @@ import { queueRoutes } from './routes/queue.js';
 import { reminderRoutes } from './routes/reminders.js';
 import { timeOffRoutes } from './routes/time-off.js';
 import { visitRoutes } from './routes/visits.js';
+import { webhookRoutes } from './routes/webhooks.js';
 import { createNotifier } from './services/notify.js';
 
+/** Codes the screens act on. Any other code comes from a library, and stays here. */
+const APP_CODES = ['two_factor_required', 'plan_limit'];
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 
 export function createApp({ db, config, mailer }) {
@@ -37,10 +42,17 @@ export function createApp({ db, config, mailer }) {
       next();
     });
   }
-  /** For the host: can this copy serve requests, database included? */
-  app.get('/healthz', async (_req, res) => {
+  /** For the host and for monitoring: can this copy serve requests, database included? */
+  app.get(['/healthz', '/api/health'], async (_req, res) => {
     res.set('Cache-Control', 'no-store');
-    try { await db.get('SELECT 1 AS ok'); res.json({ ok: true }); } catch (error) { console.error('[health]', error); res.status(503).json({ ok: false }); }
+    const uptime_seconds = Math.floor(process.uptime());
+    try {
+      await db.get('SELECT name FROM schema_migrations LIMIT 1');
+      res.json({ ok: true, status: 'ok', uptime_seconds, database: 'ok' });
+    } catch (error) {
+      console.error('[health]', error);
+      res.status(503).json({ ok: false, status: 'error', uptime_seconds, database: 'unavailable' });
+    }
   });
   app.use(helmet({
     contentSecurityPolicy: {
@@ -63,7 +75,8 @@ export function createApp({ db, config, mailer }) {
   const auth = createAuth({ db, config });
   const notify = createNotifier({ mailer });
   const context = {
-    db, auth, config, events, notify,
+    db, auth, config, events, notify, billing: createBilling(config.billing),
+    publicLimit: limit(600, 'Too many requests from this connection. Try again in 15 minutes, or call the clinic.'),
     manageLimit: limit(60, 'Too many requests. Try again in 15 minutes, or call the clinic.'),
     forgotLimit: limit(10, 'Too many requests from this connection. Try again in 15 minutes.'),
     loginLimit: limit(20, 'Too many failed attempts from this connection. Try again in 15 minutes.', { skipSuccessfulRequests: true }),
@@ -76,8 +89,13 @@ export function createApp({ db, config, mailer }) {
     res.set('Cache-Control', 'no-store');
     // A JSON body cannot be sent cross-site without a CORS preflight, which this app never grants.
     if (!['GET', 'HEAD'].includes(req.method) && !req.is('application/json')) throw new HttpError(415, 'Send JSON.');
+    // And where the site's own address is known, a page from anywhere else may not change anything at all.
+    if (config.allowedOrigins?.length && !['GET', 'HEAD'].includes(req.method) && req.headers.origin && !config.allowedOrigins.includes(req.headers.origin)) {
+      throw new HttpError(403, 'This page is not open at the clinic’s own address. Check the address and try again.');
+    }
     next();
   });
+  api.use('/webhooks', webhookRoutes(context)); // before the line below, because signatures cover the raw body
   api.use(express.json({ limit: '300kb' })); // room for a clinic logo
   if (config.publicDemo) api.use(demoGuard(db));
   api.use('/auth', authRoutes(context));
@@ -93,6 +111,7 @@ export function createApp({ db, config, mailer }) {
   api.use('/reminders', reminderRoutes(context));
   api.use('/time-off', timeOffRoutes(context));
   api.use('/print', printRoutes());
+  api.use('/export', exportRoutes());
   api.use('/admin', adminRoutes(context));
   api.use('/analytics', analyticsRoutes());
   api.use(queueRoutes(context));
@@ -105,7 +124,7 @@ export function createApp({ db, config, mailer }) {
     if (status >= 500) console.error(error);
     const message = status >= 500 ? 'Something went wrong on our side. Try again.'
       : error.type === 'entity.parse.failed' ? 'That request was not valid JSON.' : error.message;
-    res.status(status).json({ error: { message, fields: error.fields, code: error.code === 'two_factor_required' ? error.code : undefined } });
+    res.status(status).json({ error: { message, fields: error.fields, code: APP_CODES.includes(error.code) ? error.code : undefined } });
   });
   app.use('/api', api);
 
@@ -117,6 +136,13 @@ export function createApp({ db, config, mailer }) {
   app.use((req, res) => {
     if (!['GET', 'HEAD'].includes(req.method) || /\.\w+$/.test(req.path)) return res.status(404).send('Not found');
     res.sendFile('index.html', { root: PUBLIC });
+  });
+  // Express would otherwise show the error's inner workings outside production.
+  app.use((error, _req, res, next) => {
+    if (res.headersSent) return next(error);
+    const status = error.status >= 400 && error.status < 500 ? error.status : 500;
+    if (status === 500) console.error(error);
+    res.status(status).type('text').send(status === 500 ? 'Something went wrong on our side. Try again.' : 'That address does not work.');
   });
   return { app, events, notify };
 }

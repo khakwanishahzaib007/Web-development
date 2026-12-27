@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { setupCard } from './welcome.js';
 import { loadDirectory, openMove, openNewAppointment, openWalkIn } from '../components/appointment-forms.js';
 import { openTimeOff } from '../components/time-off.js';
 import { dayCalendar } from '../components/day-calendar.js';
@@ -7,7 +8,7 @@ import { openReminder, reminderBadge } from '../components/reminder.js';
 import { h, icon, replace } from '../dom.js';
 import { addDays, clock, instantClock, longDate, minutes, STATUS } from '../format.js';
 import { go } from '../router.js';
-import { can, clinic, live, me } from '../state.js';
+import { can, clinic, live, me, state } from '../state.js';
 import { busy, confirm, empty, openMenu, pill, report, segmented, toast } from '../ui.js';
 
 const GROUPS = [
@@ -21,8 +22,8 @@ function setupPanel(doctors, services) {
     !done && can('clinic:manage') && h('a', { class: 'btn', href }, action));
   return h('section', { class: 'panel setup' }, h('h1', null, `Set up ${clinic().name}`),
     h('p', { class: 'muted' }, can('clinic:manage') ? 'The queue and your booking page open once both of these are in place.' : 'The clinic’s owner needs to finish these before the queue opens.'),
-    h('ul', null, step(doctors.length > 0, 'Add who sees patients', 'Invite a doctor, or mark yourself as seeing patients.', '/settings/staff', 'Go to staff'),
-      step(services.length > 0, 'Add your services', 'What you offer, how long it takes and what it costs.', '/settings/services', 'Go to services')));
+    h('ul', null, step(doctors.length > 0, 'Add who sees patients', 'Invite a doctor, or mark yourself as seeing patients.', '/welcome?step=doctor', 'Add a doctor'),
+      step(services.length > 0, 'Add your services', 'What you offer, how long it takes and what it costs.', '/welcome?step=service', 'Add a service')));
 }
 
 export async function todayView(root) {
@@ -37,6 +38,7 @@ export async function todayView(root) {
   let skew = 0; // server clock minus this device's clock
   let who = doctors.some((d) => d.id === me().id) ? me().id : 'all';
 
+  const setup = state.session.onboarding && can('clinic:manage') ? await setupCard() : null;
   const summary = h('p', { class: 'muted' });
   const title = h('h1');
   const list = h('div', { class: 'queue-list' });
@@ -46,7 +48,7 @@ export async function todayView(root) {
   const visible = (rows) => rows.filter((a) => who === 'all' || a.doctor_id === who);
   const since = (iso) => Math.max(0, (Date.now() + skew - Date.parse(iso)) / 60000);
 
-  replace(root,
+  replace(root, setup,
     h('header', { class: 'page-head' }, h('div', null, title, summary), h('div', { class: 'actions' },
       h('button', { class: 'btn', type: 'button', title: 'Shortcut: N', onClick: newAppointment }, icon('plus'), 'New appointment'),
       h('button', { class: 'btn btn-primary', type: 'button', title: 'Shortcut: W', onClick: () => openWalkIn().catch(report) }, icon('walkin'), 'Walk-in check-in'))),

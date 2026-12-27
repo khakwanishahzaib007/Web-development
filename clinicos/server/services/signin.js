@@ -12,7 +12,7 @@ const PAUSE_MINUTES = 15;
 const REFUSED = `That email and password do not match. After ${MAX_FAILURES} failed attempts an account pauses for ${PAUSE_MINUTES} minutes.`;
 const decoy = hashPassword('not a real account');
 
-export const actor = (user, ip) => ({ actor_id: user.id, actor_name: user.full_name, ip });
+export const actor = (user, ip) => ({ user_id: user.id, actor_name: user.full_name, ip });
 const isPaused = (secrets) => Boolean(secrets.locked_until && secrets.locked_until > new Date().toISOString());
 
 async function recordFailure(store, user, ip, detail) {

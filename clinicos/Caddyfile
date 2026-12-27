@@ -1,0 +1,4 @@
+# Gets and renews the HTTPS certificate by itself, once the domain points at this server.
+{$DOMAIN} {
+	reverse_proxy app:3000
+}

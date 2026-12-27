@@ -57,8 +57,8 @@ export function signupView(root, onSignedIn) {
       practises: practises.checked, specialty: practises.checked ? f.specialty.value : null,
     });
     return session;
-  }, (session) => { history.replaceState(null, '', '/today'); onSignedIn(session); },
-  h('h2', null, 'Your clinic'), field('Clinic name', name), field('Booking address', slug, { hint: preview }),
+  }, (session) => { history.replaceState(null, '', '/welcome'); onSignedIn(session); },
+  h('p', { class: 'muted' }, 'Free for 14 days, with everything included. No card needed.'), h('h2', null, 'Your clinic'), field('Clinic name', name), field('Booking address', slug, { hint: preview }),
   h('div', { class: 'form-grid' }, field('Time zone', timezone), field('Currency', currency)),
   field('Country code', code, { optional: true, hint: 'For WhatsApp reminders to numbers saved without one. Pakistan is 92.' }),
   h('h2', null, 'You, the owner'), field('Full name', input('full_name', { autocomplete: 'name' })), field('Email', input('email', { type: 'email', autocomplete: 'username' })),

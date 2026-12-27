@@ -27,9 +27,9 @@ const amount = (value) => (value / 100).toFixed(2);
 
 export function billingRoutes({ events }) {
   const router = Router();
-  const about = async (req, invoiceId, detail) => {
+  const about = async (req, invoiceId, detail, metadata) => {
     const invoice = await req.store.billing.find(invoiceId);
-    return { patient_id: invoice.patient_id, subject: `INV-${String(invoice.number).padStart(4, '0')}`, detail: detail?.(invoice) };
+    return { patient_id: invoice.patient_id, subject: `INV-${String(invoice.number).padStart(4, '0')}`, entity_id: invoice.id, detail: detail?.(invoice), metadata: metadata?.(invoice) };
   };
   const reply = async (req, res, invoiceId, status = 200) => {
     events.publish(req.clinic.id, 'billing');
@@ -47,23 +47,31 @@ export function billingRoutes({ events }) {
   router.post('/invoices', allow('billing:write'), async (req, res) => {
     const input = parse(newInvoice, req.body);
     const created = await req.recorded('invoice.create', () => createInvoice(req.store, req.clinic, { visitId: input.visit_id, items: input.items, discount: input.discount_cents }),
-      (invoiceId) => about(req, invoiceId, (i) => `Total ${amount(i.total_cents)}`));
+      (invoiceId) => about(req, invoiceId, (i) => `Total ${amount(i.total_cents)}`, (i) => ({ total_cents: i.total_cents })));
     await reply(req, res, created, 201);
   });
   router.put('/invoices/:id', allow('billing:write'), async (req, res) => {
     const input = parse(z.object(lines), req.body);
-    await req.recorded('invoice.update', () => editInvoice(req.store, req.params.id, { items: input.items, discount: input.discount_cents }),
-      () => about(req, req.params.id, (i) => `Total ${amount(i.total_cents)}`));
+    let before;
+    await req.recorded('invoice.update', async () => {
+      before = await req.store.billing.find(req.params.id);
+      await editInvoice(req.store, req.params.id, { items: input.items, discount: input.discount_cents });
+    }, () => about(req, req.params.id, (i) => (i.total_cents === before.total_cents ? `Total ${amount(i.total_cents)}` : `Total ${amount(before.total_cents)} to ${amount(i.total_cents)}`),
+      (i) => ({ total_cents_before: before.total_cents, total_cents: i.total_cents })));
     await reply(req, res, req.params.id);
   });
   router.post('/invoices/:id/payments', allow('billing:write'), async (req, res) => {
     const input = parse(payment, req.body);
     await req.recorded('invoice.payment', () => recordPayment(req.store, req.clinic, req.params.id, { amount: input.amount_cents, method: input.method, userId: req.user.id }),
-      () => about(req, req.params.id, () => `${amount(input.amount_cents)} by ${input.method}`));
+      () => about(req, req.params.id, () => `${amount(input.amount_cents)} by ${input.method}`, () => ({ amount_cents: input.amount_cents, method: input.method })));
     await reply(req, res, req.params.id);
   });
   router.post('/invoices/:id/reverse-payments', allow('billing:write'), async (req, res) => {
-    await req.recorded('invoice.reverse', () => reversePayments(req.store, req.clinic, req.params.id, req.user.id), () => about(req, req.params.id));
+    let reversed;
+    await req.recorded('invoice.reverse', async () => {
+      reversed = (await req.store.billing.find(req.params.id))?.paid_cents;
+      await reversePayments(req.store, req.clinic, req.params.id, req.user.id);
+    }, () => about(req, req.params.id, () => amount(reversed), () => ({ amount_cents: reversed })));
     await reply(req, res, req.params.id);
   });
   router.get('/drawer', allow('billing:read'), async (req, res) => {

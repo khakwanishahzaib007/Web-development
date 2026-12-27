@@ -61,7 +61,7 @@ export async function patientView(root, { id }) {
         h('aside', { class: 'stack' }, h('section', { class: 'panel pad' }, h('h2', null, 'Allergies and flags'), alerts(p)),
           h('section', { class: 'panel pad' }, h('h2', null, 'Details'), h('dl', { class: 'facts' },
             fact('Phone', p.phone), fact('Email', p.email && (p.reminders ? p.email : `${p.email} (no reminders)`)), fact('Date of birth', p.dob && shortDate(p.dob)), fact('Blood group', p.blood_group?.replace('-', '−')), fact('Address', p.address)),
-            can('clinic:manage') && h('p', { class: 'record-log' }, h('a', { href: `/settings/security?patient=${p.id}` }, 'Who opened this record'))),
+            can('clinic:manage') && h('p', { class: 'record-log' }, h('a', { href: `/settings/audit?patient=${p.id}` }, 'Who opened this record'))),
           balance > 0 && h('section', { class: 'panel pad' }, h('h2', null, 'Balance due'), h('p', { class: 'balance num' }, money(balance)), h('button', { class: 'btn', type: 'button', onClick: () => remind('balance') }, icon('message'), 'Remind about balance')),
           upcoming.length > 0 && h('section', { class: 'panel pad' }, h('h2', null, 'Upcoming'), h('ul', { class: 'stack-sm' }, upcoming.map((a) => h('li', null,
             h('p', null, h('strong', { class: 'num' }, `${shortDate(a.appt_date)}, ${clock(a.start_time)}`)), h('p', { class: 'small muted' }, `${a.service_name} with ${a.doctor_name}`), a.status !== 'scheduled' ? pill(a.status, STATUS[a.status])

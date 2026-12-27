@@ -3,6 +3,7 @@ import { allow } from '../auth.js';
 import { notFound } from '../lib/errors.js';
 import { clinicNow } from '../lib/time.js';
 import { date, id, parse, text, time, z } from '../lib/validate.js';
+import { addPatient } from '../services/plans.js';
 import { bookAppointment, changeStatus, checkInWalkIn, freeSlots, moveAppointment, TRANSITIONS } from '../services/scheduling.js';
 import { patientInput } from './patients.js';
 
@@ -16,7 +17,7 @@ const newTime = z.object({ doctor_id: id('doctor'), date, time });
 
 async function resolvePatient({ store, recorded }, input) {
   if (input.new_patient) {
-    return recorded('patient.create', () => store.patients.create(input.new_patient), (id) => ({ patient_id: id }));
+    return recorded('patient.create', () => addPatient(store, input.new_patient), (id) => ({ patient_id: id }));
   }
   if (!(await store.patients.find(input.patient_id))) throw notFound('Patient');
   return input.patient_id;

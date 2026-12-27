@@ -61,11 +61,19 @@ function offsiteBackups() {
   return createOffsite({ endpoint, bucket, accessKeyId, secretAccessKey, region: process.env.BACKUP_S3_REGION || 'auto' });
 }
 
+/** Addresses the app is opened at, such as https://app.example.com. */
+function allowedOrigins() {
+  return (process.env.ALLOWED_ORIGIN ?? '').split(',').map((o) => o.trim()).filter(Boolean).map((o) => {
+    if (!/^https?:\/\//.test(o) || !URL.canParse(o)) throw new Error('ALLOWED_ORIGIN must be a full address, such as https://app.example.com');
+    return new URL(o).origin;
+  });
+}
+
 export const loadConfig = () => ({
   port: Number(process.env.PORT ?? 3000),
   mail: mail(),
   databaseUrl: process.env.DATABASE_URL || process.env.POSTGRES_URL || null,
-  databaseFile: process.env.DATABASE_FILE ?? `${root}data/clinicos.db`,
+  databaseFile: process.env.DB_PATH || process.env.DATABASE_FILE || `${root}data/clinicos.db`,
   jwtSecret: jwtSecret(),
   dataKeys: dataKeys(),
   backups: { dir: process.env.BACKUP_DIR ?? `${root}data/backups`, keep: Math.max(1, Number(process.env.BACKUP_KEEP ?? 14) || 14), offsite: offsiteBackups() },
@@ -77,5 +85,11 @@ export const loadConfig = () => ({
   demoTimezone: process.env.DEMO_TIMEZONE ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
   signupsOpen: flag('SIGNUPS_OPEN', true),
   pollSeconds: Number(process.env.LIVE_POLL_SECONDS) || null,
+  allowedOrigins: allowedOrigins(),
+  billing: {
+    provider: process.env.BILLING_PROVIDER || 'manual', webhookSecret: process.env.BILLING_WEBHOOK_SECRET || null,
+    prices: { starter: process.env.PRICE_STARTER || null, pro: process.env.PRICE_PRO || null },
+    instructions: process.env.BILLING_INSTRUCTIONS?.replaceAll('\\n', '\n') || null,
+  },
   rateLimits: true,
 });

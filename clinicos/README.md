@@ -8,6 +8,7 @@ Stage 4: email, with confirmations, reminders, invitations and password resets.
 Stage 5: printable prescriptions and receipts, inventory, WhatsApp and SMS reminders, clinic branding.
 Stage 6: moving appointments, time off.
 Stage 7: ready for Pakistan, with rupees and +92 as defaults.
+Stage 8: guided set-up, subscription plans, CSV export, Docker deployment.
 
 ## Run it
 
@@ -30,6 +31,8 @@ Open http://localhost:3000. Each start applies pending migrations, seeds the dem
 The patient booking page is at `/book/gulberg-family`. Press `?` in the app for keyboard shortcuts.
 
 `npm test` runs the API suite on in-memory SQLite databases. With `TEST_DATABASE_URL` set to a PostgreSQL server where it may create databases, the same suite runs there, plus the tests for several servers sharing one database. `npm run db:reset` deletes the development database. Settings are listed in `.env.example`.
+
+**To put it on a server of your own, follow [DEPLOY.md](DEPLOY.md).**
 
 ## Public demo
 
@@ -60,13 +63,14 @@ Updates deploy when `main` changes and the tests pass. Each one means a short in
 
 **Restoring on Render.** Set `RESTORE_BACKUP` to a backup's file name and save; the restart restores it, from the disk or from off-site storage. The database it replaces is kept beside it. Remove the setting afterwards. `npm run backup:list` in the service's shell lists the names.
 
-`/healthz` answers 200 when the server and its database work.
+`/api/health` (and `/healthz`) answers 200 with the uptime when the server and its database work, and 503 when they do not.
 
 ## Structure
 
 ```
 db/        client.js (driver adapter), migrations/, tenant.js, repositories/, seed.js
-server/    app.js, auth.js (sessions and permissions), services/ (rules), routes/ (HTTP)
+server/    app.js, auth.js (sessions and permissions), billing.js (payment providers), services/ (rules), routes/ (HTTP)
+scripts/   activate-plan.js, for whoever runs the server
 public/    the staff app and booking page: ES modules and CSS, no build step
 tests/     workflow, tenant isolation, roles, booking races, money
 ```
@@ -87,6 +91,8 @@ tests/     workflow, tenant isolation, roles, booking races, money
 | Send reminders | yes | yes, without balances | yes |
 | Performance dashboard | yes | no | no |
 | Staff, services, clinic settings, audit log | yes | no | no |
+
+**Signing up** creates the clinic, its settings, its trial and the owner in one transaction, then opens a four-step guide at `/welcome`: clinic profile, first doctor, first service, booking link. Any step can be skipped. Progress stays on Today until the owner finishes or hides it.
 
 **Accounts.** Clinics register at `/signup`; turn that off with `SIGNUPS_OPEN=false`. One email belongs to one clinic. Inviting someone or resetting a password creates a one-time link, which is emailed when email is set up and can always be copied. Links last 7 days (one hour when someone asks for their own reset), only their hash is stored, and a new one replaces the last. A new password, a reset or deactivation ends that person's existing sessions. People and services are deactivated or retired, never deleted, so history stays intact. Someone with open appointments cannot be deactivated, and a clinic always keeps one owner who can sign in.
 
@@ -116,6 +122,28 @@ Add `--clear-two-factor` if they also lost their phone and recovery codes.
 - Average wait: check-in to consultation start.
 - Utilisation: time in consultation ÷ the doctor's working hours. Overlaps count once.
 
+## Plans
+
+| | Trial, 14 days | Starter | Pro |
+|---|---|---|---|
+| People who see patients | 2 | 2 | no limit |
+| Patients | 500 | 500 | no limit |
+| Inventory, own logo and colour | yes | no | yes |
+
+`subscriptions` holds one row per clinic, and `server/lib/plans.js` holds the table above. Limits are checked on the server, inside the transaction that adds the doctor or patient. A refusal is a 402 with the code `plan_limit`, which the screens turn into an offer to see the plans. Clinics from before plans existed were moved to Pro with no end date.
+
+**When a plan ends**, nothing is deleted or hidden. Records open, existing patients are booked and treated, and exports work. New patients, new doctors, inventory and the online booking page stop until a plan is chosen. Paid plans get 7 extra days for a late transfer; trials do not. A clinic that reaches its patient limit also loses online booking, for known patients too, so that the page never reveals who is a patient.
+
+**Getting paid.** Set `PRICE_STARTER`, `PRICE_PRO` and `BILLING_INSTRUCTIONS`, and owners see them in Settings, Billing and plan. When the money arrives:
+
+```bash
+node scripts/activate-plan.js their-clinic pro
+```
+
+`POST /api/webhooks/billing` does the same for a payment provider. It checks the signature and understands subscription events from Stripe and Lemon Squeezy, and ignores ones that arrive late or out of order. It is closed until `BILLING_WEBHOOK_SECRET` is set. **Opening a card payment page is not built**: `server/billing.js` says what it needs. It has been tested with sample events, not with a real account.
+
+**Export** (Settings, Export): patients, appointments and invoices as CSV, for the owner only. Visit notes and prescriptions are not included.
+
 ## Email
 
 Set `SMTP_URL`, `MAIL_FROM` and `APP_URL` (see `.env.example`). Any provider with SMTP works. Without them, development saves each message to `data/outbox/` as an `.eml` file, and production sends nothing: invitations fall back to copied links.
@@ -137,7 +165,7 @@ Confirmations and reminders link to a page where the patient can cancel, which f
 
 ## Security
 
-**Audit log** (Settings, Security). Records sign-ins, failed sign-ins, and every opening or change of a patient, visit, appointment, invoice, staff member, service or setting: who, when, from which address. It names the fields that changed, never their contents. A change and its entry are saved together or not at all. Repeat views by one person count once per ten minutes. Lists and searches are not logged, though they show names, phone numbers and allergies.
+**Audit log** (Settings, Audit log). Records sign-ins, failed sign-ins, and every opening or change of a patient, visit, appointment, invoice, staff member, service, stock count, prescription, plan, export or setting: who, when, from which address. It names the fields that changed, never their contents; invoices show the total before and after, and prescriptions the number of medicines. *Sensitive actions* leaves out everyday viewing and booking. A change and its entry are saved together or not at all. Repeat views by one person count once per ten minutes. Lists and searches are not logged, though they show names, phone numbers and allergies.
 
 Entries are chained with a key kept outside the database, so editing, inserting or removing one is detected and shown. The exception: deleting the *newest* entries leaves a shorter chain that still looks whole. Compare with a backup if you suspect that.
 
@@ -182,4 +210,4 @@ SQLite is the default and suits one server with a disk. Set `DATABASE_URL` to us
 4. Use an encrypted disk, set up off-site backups, and practise a restore.
 5. Have someone independent review the security, and check the health-privacy law where you operate (HIPAA, GDPR or local equivalents). This software alone does not make a clinic compliant.
 
-Not built yet: moving many appointments at once, repeating time off, data export or erasure for a patient, retention rules, automatic SMS or WhatsApp sending, stock deducted automatically by a treatment, moving an appointment from the email link (patients cancel and rebook), tax on invoices, subscription billing for clinics. Prescriptions are **not** checked against allergies; allergies are only displayed beside the builder.
+Not built yet: moving many appointments at once, repeating time off, exporting visit notes, erasure of a patient, retention rules, automatic SMS or WhatsApp sending, stock deducted automatically by a treatment, moving an appointment from the email link (patients cancel and rebook), tax on invoices, a card payment page for clinics' subscriptions. Prescriptions are **not** checked against allergies; allergies are only displayed beside the builder.

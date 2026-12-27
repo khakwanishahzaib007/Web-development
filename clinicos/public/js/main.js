@@ -2,11 +2,11 @@ import { api, whenSetupRequired, whenSignedOut } from './api.js';
 import { forgetDirectory, openWalkIn } from './components/appointment-forms.js';
 import { openTwoFactor, twoFactorSetup } from './components/sign-in.js';
 import { h, icon, replace } from './dom.js';
-import { setCurrency } from './format.js';
+import { plural, setCurrency } from './format.js';
 import { clearLock, isLocked, lockScreen, markActive, watchIdle } from './lock.js';
 import { go, match, route, startRouter } from './router.js';
 import { can, clinic, live, me, state } from './state.js';
-import { busy, empty, field, input, openForm, openMenu, report, toast } from './ui.js';
+import { busy, empty, field, input, openForm, openMenu, planAdvice, report, toast } from './ui.js';
 import { analyticsView } from './views/analytics.js';
 import { billingView, invoiceView } from './views/billing.js';
 import { inventoryView } from './views/inventory.js';
@@ -16,6 +16,7 @@ import { patientsView } from './views/patients.js';
 import { settingsView } from './views/settings.js';
 import { todayView } from './views/today.js';
 import { visitView } from './views/visit.js';
+import { welcomeView } from './views/welcome.js';
 
 const app = document.getElementById('app');
 const NAV = [
@@ -36,6 +37,7 @@ route('/billing/:id', guarded('billing:read', invoiceView));
 route('/inventory', guarded('inventory:manage', inventoryView));
 route('/analytics', guarded('analytics:read', analyticsView));
 
+route('/welcome', guarded('clinic:manage', welcomeView));
 route('/settings', guarded('clinic:manage', settingsView));
 route('/settings/:tab', guarded('clinic:manage', settingsView));
 
@@ -105,6 +107,16 @@ async function signOut() {
   try { await api.post('/auth/logout'); } catch (error) { report(error); return; }
   showLogin();
 }
+/** Said early enough to act on, and to the person who can. An ended plan affects everyone's work. */
+function planBanner() {
+  const { ended, late, name, id, days_left: left } = state.session.plan;
+  const owner = me().role === 'owner';
+  const what = id === 'trial' ? 'trial' : `${name} plan`;
+  const say = ended ? [`Your ${what} has ended. `, 'Records stay open, but new patients and online booking are closed.']
+    : owner && late ? [`Payment for your ${what} is due. `, 'It keeps working for a few more days.']
+      : owner && left !== null && left <= 5 ? [`Your ${what} ends ${left <= 1 ? 'within a day' : `in ${plural(left, 'day')}`}. `, 'Choose a plan to carry on without a break.'] : null;
+  return say && h('div', { class: 'banner', role: 'status' }, h('p', null, h('strong', null, say[0]), say[1], !owner && ' Ask your clinic’s owner to renew it.'), owner && h('a', { class: 'btn', href: '/settings/plan' }, 'See plans'));
+}
 function drawShell() {
   app.dataset.sidebar = store.get('clinicos.sidebar') ?? (innerWidth < 1200 ? 'collapsed' : 'open');
   main = h('main', { id: 'main', tabindex: -1 });
@@ -127,7 +139,7 @@ function drawShell() {
           { label: me().two_factor ? 'Turn off two-factor sign-in' : 'Set up two-factor sign-in', onSelect: () => openTwoFactor(me().two_factor, () => dispatchEvent(new Event('session-changed'))) },
           { label: 'Lock screen', onSelect: lockNow }, { label: 'Sign out', onSelect: signOut }]) },
         h('span', { class: 'avatar', 'aria-hidden': 'true' }, me().full_name.replace(/^Dr\. /, '').split(' ').map((p) => p[0]).slice(0, 2).join('')),
-        h('span', { class: 'label' }, h('strong', null, me().full_name), h('span', { class: 'small muted' }, role))))), h('div', { class: 'content' }, banner, demo, main));
+        h('span', { class: 'label' }, h('strong', null, me().full_name), h('span', { class: 'small muted' }, role))))), h('div', { class: 'content' }, banner, demo, h('div', { data: { plan: '' } }, planBanner()), main));
 }
 
 /* ---------- navigation ---------- */
@@ -153,7 +165,10 @@ async function render() {
     document.title = `${opened.title} | ${clinic().name}`;
   } catch (error) {
     if (mine !== navigation || error.status === 401) return;
-    replace(root, h('div', { class: 'panel' }, empty(error.status === 404 ? 'This page does not exist' : 'This page could not be opened', error.message, h('a', { class: 'btn', href: '/today' }, 'Go to Today'))));
+    if (error.status === undefined) console.error(error); // a fault of ours, whose words mean nothing to the reader
+    if (error.code === 'plan_limit') {
+      replace(root, h('div', { class: 'panel' }, empty(error.message, 'Anything you entered before is kept, and comes back with the plan.', h('p', null, planAdvice()))));
+    } else replace(root, h('div', { class: 'panel' }, empty(error.status === 404 ? 'This page does not exist' : 'This page could not be opened', error.status === undefined ? 'Something went wrong. Reload the page and try again.' : error.message, h('a', { class: 'btn', href: '/today' }, 'Go to Today'))));
   }
   main.replaceChildren(root);
   scrollTo(0, 0);
@@ -187,6 +202,15 @@ function enter(session) {
   drawShell();
   live.start();
   live.on(['settings'], forgetDirectory);
+  // A payment confirmed while someone is working: their screen follows, without losing what they are doing.
+  live.on(['settings'], async () => {
+    try {
+      const { plan } = await api.get('/auth/me');
+      if (JSON.stringify(plan) === JSON.stringify(state.session?.plan)) return;
+      state.session.plan = plan;
+      app.querySelector('[data-plan]')?.replaceChildren(...[planBanner()].filter(Boolean));
+    } catch { /* the next change tries again */ }
+  });
   render();
 }
 

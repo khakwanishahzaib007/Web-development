@@ -1,3 +1,4 @@
+import { hasFeature } from './plans.js';
 import { addDays, minutesBetween, toMinutes, weekday } from '../lib/time.js';
 import { expiryLimit } from './stock.js';
 
@@ -54,7 +55,7 @@ export async function dailyAnalytics(store, clinic, date, now = new Date()) {
   const collected = new Map((await store.billing.collectedByDay(from, date)).map((r) => [r.date, Number(r.total_cents)]));
   return {
     date,
-    low_stock: await store.inventory.low(), expiring_items: await store.inventory.expiringBy(expiryLimit(clinic)),
+    ...(await hasFeature(store, 'inventory') ? { low_stock: await store.inventory.low(), expiring_items: await store.inventory.expiringBy(expiryLimit(clinic)) } : { low_stock: null }),
     revenue_cents: payments.reduce((sum, p) => sum + p.amount_cents, 0),
     billed_cents: billed.total_cents,
     outstanding_cents: billed.outstanding_cents,

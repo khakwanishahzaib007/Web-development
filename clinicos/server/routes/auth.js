@@ -4,6 +4,8 @@ import { needsSetup, permissionsFor } from '../auth.js';
 import { HttpError } from '../lib/errors.js';
 import { loginEmail, newPassword, parse, personName, text, z } from '../lib/validate.js';
 import { changeOwnPassword, confirmEmail, readLink, redeemLink, registerClinic, requestReset, resendVerification } from '../services/accounts.js';
+import { planOf } from '../services/plans.js';
+import { isGuided } from '../services/onboarding.js';
 import { checkCode, checkPassword, completeSignIn, confirmTwoFactor, startTwoFactor, stopTwoFactor } from '../services/signin.js';
 import { clinicBasics, countryCode } from './admin.js';
 
@@ -24,9 +26,11 @@ const ownPassword = z.object({ password: z.string({ error: 'Enter your password.
 const code = z.string({ error: 'Enter the code.' }).trim().min(6, 'Enter the code.').max(30, 'That code is too long.');
 const STARTING_HOURS = { work_start: '09:00', work_end: '17:00', work_days: '1,2,3,4,5' };
 
-const session = (user, clinic, mailOn, { publicDemo, pollSeconds }) => ({
+const session = (user, clinic, plan, mailOn, { publicDemo, pollSeconds }) => ({
   user: { id: user.id, full_name: user.full_name, email: user.email, role: user.role, specialty: user.specialty, two_factor: Boolean(user.two_factor), email_verified: Boolean(user.email_verified_at) },
   clinic: { name: clinic.name, slug: clinic.slug, timezone: clinic.timezone, currency: clinic.currency, brand_color: clinic.brand_color, address: clinic.address, phone: clinic.phone },
+  plan: { id: plan.plan, name: plan.name, ended: plan.ended, late: plan.late, days_left: plan.days_left, features: plan.features },
+  onboarding: isGuided(clinic),
   mail_on: mailOn, public_demo: Boolean(publicDemo), poll_seconds: pollSeconds ?? null,
   permissions: permissionsFor(user),
   setup_required: needsSetup(user, clinic), // two-factor must be set up before anything else opens
@@ -36,7 +40,7 @@ export function authRoutes({ db, auth, config, notify, loginLimit, signupLimit, 
   const router = Router();
   const present = async (store, user) => {
     const clinic = await store.staff.clinic();
-    return session(user, clinic, notify.canSend(clinic), config);
+    return session(user, clinic, await planOf(store), notify.canSend(clinic), config);
   };
   const enter = async (res, store, user, status = 200) => {
     auth.startSession(res, user);

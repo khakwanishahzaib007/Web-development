@@ -60,14 +60,13 @@ export function createAuth({ db, config }) {
       req.user = user;
       req.store = store;
       req.clinic = await store.staff.clinic();
-      const by = { actor_id: user.id, actor_name: user.full_name, ip: req.ip };
+      const by = { user_id: user.id, actor_name: user.full_name, ip: req.ip };
       /** Notes that a record was opened. If it cannot be noted, the record is not shown. */
       req.viewed = (action, entry) => store.audit.addView({ ...by, action, ...entry });
-      /** Runs a change and its audit entry in one transaction: both happen or neither does. */
+      /** Runs a change and its audit entry (or entries) in one transaction: both happen or neither does. */
       req.recorded = (action, change, describe = () => ({})) => store.tx(async () => {
         const result = await change();
-        const entry = await describe(result);
-        if (entry) await store.audit.add({ ...by, action, ...entry });
+        for (const entry of [await describe(result)].flat()) if (entry) await store.audit.add({ ...by, action, ...entry });
         return result;
       });
       next();

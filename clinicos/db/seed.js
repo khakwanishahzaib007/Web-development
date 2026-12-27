@@ -81,7 +81,7 @@ const doctorFor = (serviceKey) => SERVICES[serviceKey].doctor ?? 'gp';
 
 async function createBase(db, timezone) {
   const clinicId = await createClinic(db, {
-    slug: DEMO_SLUG, name: 'Gulberg Family Clinic', phone: '0399 5551000', address: '12 Main Boulevard, Gulberg, Lahore', timezone, is_demo: 1, currency: 'PKR', country_code: '92',
+    slug: DEMO_SLUG, name: 'Gulberg Family Clinic', phone: '0399 5551000', address: '12 Main Boulevard, Gulberg, Lahore', timezone, is_demo: 1, plan: 'pro', currency: 'PKR', country_code: '92',
     footer_note: 'Thank you for visiting. Please bring this document to your next appointment.',
   });
   const store = createStore(db, clinicId);

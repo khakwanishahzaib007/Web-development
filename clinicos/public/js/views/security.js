@@ -17,24 +17,22 @@ const ACTIONS = {
   'service.create': 'Added service', 'service.update': 'Edited service', 'service.retire': 'Retired service', 'service.restore': 'Brought back service',
   'visit.print': 'Printed prescription', 'invoice.print': 'Printed receipt', 'reminder.open': 'Opened a reminder', 'reminder.sent': 'Marked a reminder as sent', 'clinic.reminders': 'Edited reminder wording',
   'inventory.create': 'Added stock item', 'inventory.update': 'Edited stock item', 'inventory.restock': 'Restocked', 'inventory.usage': 'Deducted stock', 'inventory.adjustment': 'Corrected stock count', 'inventory.remove': 'Removed stock item', 'inventory.restore': 'Brought back stock item',
+  'prescription.create': 'Wrote prescription', 'prescription.update': 'Edited prescription', 'prescription.remove': 'Removed prescription', 'data.export': 'Exported data', 'clinic.plan': 'Changed plan',
   'clinic.registered': 'Registered clinic', 'clinic.update': 'Edited clinic details', 'clinic.email': 'Edited email settings', 'clinic.two_factor_policy': 'Changed two-factor rule',
 };
-const GROUPS = [['', 'Everything'], ['patient', 'Patient records'], ['visit', 'Visit notes'], ['appointment', 'Appointments'], ['time_off', 'Time off'], ['invoice', 'Billing'], ['account', 'Sign-ins and passwords'], ['inventory', 'Inventory'], ['reminder', 'Reminders'], ['staff', 'Staff'], ['service', 'Services'], ['clinic', 'Clinic settings']];
+const GROUPS = [['', 'Everything'], ['sensitive', 'Sensitive actions'], ['patient', 'Patient records'], ['visit', 'Visit notes'], ['prescription', 'Prescriptions'], ['appointment', 'Appointments'], ['time_off', 'Time off'], ['invoice', 'Billing'], ['account', 'Sign-ins and passwords'], ['inventory', 'Inventory'], ['reminder', 'Reminders'], ['staff', 'Staff'], ['service', 'Services'], ['clinic', 'Clinic settings'], ['data', 'Exports']];
 const WORDS = { scheduled: 'Scheduled', checked_in: 'Checked in', in_consultation: 'In consultation', completed: 'Completed', no_show: 'No-show', cancelled: 'Cancelled',
   full_name: 'name', dob: 'date of birth', blood_group: 'blood group', follow_up_on: 'follow-up date', prescriptions: 'prescription', work_start: 'start time', work_end: 'finish time', work_days: 'working days',
   practises: 'sees patients', price_cents: 'price', duration_min: 'length', doctor_id: 'offered by', bookable: 'online booking', brand_color: 'accent colour', footer_note: 'footer note', logo_url: 'logo', reorder_level: 'reorder level', unit_cost: 'unit cost', expiry_date: 'expiry date', sku: 'code', reminders: 'email reminders', email_confirmations: 'confirmations', email_reminders: 'reminders', reminder_hours: 'reminder time', timezone: 'time zone' };
 const describe = (entry) => {
   if (!entry.detail) return '';
   if (entry.action === 'appointment.status') return entry.detail.split(' > ').map((s) => WORDS[s] ?? s).join(' to ');
-  if (entry.action === 'clinic.email' || (entry.action.endsWith('.update') && !entry.action.startsWith('invoice'))) return `Changed ${entry.detail.split(', ').map((f) => WORDS[f] ?? f).join(', ')}`;
+  if (entry.action === 'clinic.email' || (entry.action.endsWith('.update') && !/^(invoice|prescription)/.test(entry.action))) return `Changed ${entry.detail.split(', ').map((f) => WORDS[f] ?? f).join(', ')}`;
   return entry.detail;
 };
 
 export async function securityTab(body) {
-  const params = new URLSearchParams(location.search);
-  let patient = params.get('patient');
-  const [{ require_two_factor }, { staff }, about] = await Promise.all([
-    api.get('/admin/security'), api.get('/admin/staff'), patient ? api.get(`/patients/${patient}`).catch(() => { patient = null; return null; }) : null]);
+  const [{ require_two_factor }, { staff }] = await Promise.all([api.get('/admin/security'), api.get('/admin/staff')]);
 
   const policy = h('input', { type: 'checkbox', checked: require_two_factor, onChange: async () => {
     try {
@@ -43,6 +41,14 @@ export async function securityTab(body) {
     } catch (error) { policy.checked = !policy.checked; report(error); }
   } });
   const without = staff.filter((s) => s.active && !s.two_factor);
+  if (!me().two_factor && !require_two_factor) policy.disabled = true;
+  replace(body, h('section', { class: 'panel pad' }, h('h2', null, 'Two-factor sign-in'), h('label', { class: 'check' }, policy, h('span', null, 'Require it for everyone at this clinic')),
+    h('p', { class: 'small muted' }, me().two_factor ? (without.length ? `Not set up yet: ${without.map((s) => s.full_name).join(', ')}. They will be asked to when this is on.` : 'Everyone has it set up.') : 'Turn it on for yourself first, from the menu under your name.')));
+}
+
+export async function auditTab(body) {
+  let patient = new URLSearchParams(location.search).get('patient');
+  const [{ staff }, about] = await Promise.all([api.get('/admin/staff'), patient ? api.get(`/patients/${patient}`).catch(() => { patient = null; return null; }) : null]);
   const actor = select('actor', [['', 'Anyone'], ...staff.map((s) => [s.id, s.full_name])]);
   const group = select('group', GROUPS);
   const list = h('div');
@@ -67,11 +73,8 @@ export async function securityTab(body) {
   actor.addEventListener('change', () => load());
   group.addEventListener('change', () => load());
   replace(body, h('div', { class: 'stack' },
-    !patient && h('section', { class: 'panel pad' }, h('h2', null, 'Two-factor sign-in'), h('label', { class: 'check' }, policy, h('span', null, 'Require it for everyone at this clinic')),
-      h('p', { class: 'small muted' }, me().two_factor ? (without.length ? `Not set up yet: ${without.map((s) => s.full_name).join(', ')}. They will be asked to when this is on.` : 'Everyone has it set up.') : 'Turn it on for yourself first, from the menu under your name.')),
     h('section', { class: 'panel', 'aria-labelledby': 'audit-title' }, h('div', { class: 'pad audit-head' }, h('div', null, h('h2', { id: 'audit-title' }, about ? `Activity on ${about.patient.full_name}, ${mrn(about.patient.mrn)}` : 'Audit log'), seal,
-      about && h('p', null, h('a', { href: '/settings/security' }, 'Show the whole log'))), h('div', { class: 'audit-filters' }, field('Who', actor), field('Kind of activity', group))), list)));
-  if (!me().two_factor && !require_two_factor) policy.disabled = true;
+      about && h('p', null, h('a', { href: '/settings/audit' }, 'Show the whole log'))), h('div', { class: 'audit-filters' }, field('Who', actor), field('Kind of activity', group))), list)));
   await load();
   api.get('/admin/audit/verify').then((v) => replace(seal, v.ok
     ? h('span', { class: 'muted' }, `${plural(v.entries, 'entry', 'entries')} in the whole log, none altered.`)

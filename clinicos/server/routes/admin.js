@@ -4,6 +4,9 @@ import { conflict, notFound } from '../lib/errors.js';
 import { cents, email, loginEmail, parse, personName, text, time, z } from '../lib/validate.js';
 import { changedFields } from './patients.js';
 import { TEMPLATES, templateProblem, VARIABLES, wording } from '../services/reminders.js';
+import { GRACE_DAYS, PLANS, TRIAL_DAYS } from '../lib/plans.js';
+import { assertFeature, hasFeature, planOf } from '../services/plans.js';
+import { onboardingOf, updateOnboarding } from '../services/onboarding.js';
 import { clearTwoFactor, inviteStaff, linkFor, setActive, updateStaff } from '../services/accounts.js';
 
 const validTimezone = (v) => { try { new Intl.DateTimeFormat('en', { timeZone: v }); return true; } catch { return false; } };
@@ -64,11 +67,11 @@ const AUDIT_PAGE = 50;
 const blank = (schema) => z.preprocess((v) => v || undefined, schema.optional());
 const auditQuery = z.object({
   actor: blank(z.string().max(64)), patient: blank(z.string().max(64)), before: blank(z.coerce.number().int().positive()),
-  group: blank(z.enum(['patient', 'visit', 'appointment', 'invoice', 'account', 'staff', 'service', 'clinic', 'inventory', 'reminder', 'time_off'])),
+  group: blank(z.enum(['patient', 'visit', 'appointment', 'invoice', 'account', 'staff', 'service', 'clinic', 'inventory', 'reminder', 'time_off', 'prescription', 'data', 'sensitive'])),
 });
 
 /** Owner-only: staff, services and clinic details. */
-export function adminRoutes({ db, events, notify }) {
+export function adminRoutes({ db, events, notify, billing }) {
   const router = Router();
   router.use(allow('clinic:manage'));
   const changed = (req) => events.publish(req.clinic.id, 'settings');
@@ -77,29 +80,29 @@ export function adminRoutes({ db, events, notify }) {
   router.get('/staff', async (req, res) => res.json({ staff: (await req.store.staff.list()).map(present) }));
   router.post('/staff', async (req, res) => {
     const input = parse(staffInput, req.body);
-    const { user, link, emailed } = await req.recorded('staff.invite', () => inviteStaff(db, req.store, notify, req.clinic, input), () => ({ subject: input.full_name, detail: input.role }));
+    const { user, link, emailed } = await req.recorded('staff.invite', () => inviteStaff(db, req.store, notify, req.clinic, input), ({ user: added }) => ({ subject: added.full_name, entity_id: added.id, detail: input.role }));
     changed(req);
     res.status(201).json({ user: present(user), link, emailed });
   });
   router.put('/staff/:id', async (req, res) => {
     const input = parse(staffInput, req.body);
     const before = await req.store.staff.findAny(req.params.id);
-    const user = await req.recorded('staff.update', () => updateStaff(db, req.store, req.clinic, req.params.id, input), (saved) => ({ subject: saved.full_name, detail: changedFields(before, input) }));
+    const user = await req.recorded('staff.update', () => updateStaff(db, req.store, req.clinic, req.params.id, input), (saved) => ({ subject: saved.full_name, entity_id: saved.id, detail: changedFields(before, input) }));
     changed(req);
     res.json(present(user));
   });
   router.post('/staff/:id/active', async (req, res) => {
     const { active } = parse(activeInput, req.body);
-    const user = await req.recorded(active ? 'staff.reactivate' : 'staff.deactivate', () => setActive(req.store, req.clinic, req.user, req.params.id, active), (saved) => ({ subject: saved.full_name }));
+    const user = await req.recorded(active ? 'staff.reactivate' : 'staff.deactivate', () => setActive(req.store, req.clinic, req.user, req.params.id, active), (saved) => ({ subject: saved.full_name, entity_id: saved.id }));
     changed(req);
     res.json(present(user));
   });
   router.post('/staff/:id/link', async (req, res) => {
-    const { link, emailed } = await req.recorded('staff.link', () => linkFor(req.store, notify, req.clinic, req.params.id), ({ user }) => ({ subject: user.full_name }));
+    const { link, emailed } = await req.recorded('staff.link', () => linkFor(req.store, notify, req.clinic, req.params.id), ({ user }) => ({ subject: user.full_name, entity_id: user.id }));
     res.json({ ...link, emailed });
   });
   router.post('/staff/:id/clear-two-factor', async (req, res) => {
-    res.json(present(await req.recorded('staff.two_factor_cleared', () => clearTwoFactor(req.store, req.user, req.params.id), (saved) => ({ subject: saved.full_name }))));
+    res.json(present(await req.recorded('staff.two_factor_cleared', () => clearTwoFactor(req.store, req.user, req.params.id), (saved) => ({ subject: saved.full_name, entity_id: saved.id }))));
   });
   router.get('/email', async (req, res) => {
     const { email: reply_to, email_confirmations, email_reminders, reminder_hours } = req.clinic;
@@ -150,34 +153,36 @@ export function adminRoutes({ db, events, notify }) {
   });
   router.post('/services', async (req, res) => {
     const fields = await serviceFields(req);
-    await req.recorded('service.create', () => req.store.staff.createService(fields), () => ({ subject: fields.name }));
+    await req.recorded('service.create', () => req.store.staff.createService(fields), (id) => ({ subject: fields.name, entity_id: id }));
     changed(req);
     res.status(201).json({ ok: true });
   });
   router.put('/services/:id', async (req, res) => {
     const before = await findService(req);
     const fields = await serviceFields(req);
-    await req.recorded('service.update', () => req.store.staff.updateService(before.id, fields), () => ({ subject: fields.name, detail: changedFields(before, fields) }));
+    await req.recorded('service.update', () => req.store.staff.updateService(before.id, fields), () => ({ subject: fields.name, entity_id: before.id, detail: changedFields(before, fields) }));
     changed(req);
     res.json({ ok: true });
   });
   router.post('/services/:id/active', async (req, res) => {
     const { active } = parse(activeInput, req.body);
     const service = await findService(req);
-    await req.recorded(active ? 'service.restore' : 'service.retire', () => req.store.staff.updateService(service.id, { active: active ? 1 : 0 }), () => ({ subject: service.name }));
+    await req.recorded(active ? 'service.restore' : 'service.retire', () => req.store.staff.updateService(service.id, { active: active ? 1 : 0 }), () => ({ subject: service.name, entity_id: service.id }));
     changed(req);
     res.json({ ok: true });
   });
 
   router.get('/clinic', async (req, res) => {
     const { name, phone, address, timezone, currency, slug, brand_color, footer_note } = req.clinic;
-    res.json({ name, phone, address, timezone, currency, slug, brand_color, footer_note, logo_url: (await req.store.staff.branding()).logo_url, currency_locked: await req.store.billing.any() });
+    res.json({ name, phone, address, timezone, currency, slug, brand_color, footer_note, logo_url: (await req.store.staff.branding()).logo_url, currency_locked: await req.store.billing.any(), branding_included: await hasFeature(req.store, 'branding') });
   });
   router.put('/clinic', async (req, res) => {
     // Fields left out stay as they are.
     const input = Object.fromEntries(Object.entries(parse(clinicInput, req.body)).filter(([, v]) => v !== undefined));
     const before = { ...req.clinic, ...(await req.store.staff.branding()) };
     await req.recorded('clinic.update', async () => {
+      // Taking a logo away is always possible. Setting or changing one is what the plan covers.
+      if ((input.logo_url && input.logo_url !== before.logo_url) || (input.brand_color && input.brand_color !== before.brand_color)) await assertFeature(req.store, 'branding');
       if (input.currency !== req.clinic.currency && (await req.store.billing.any())) {
         throw conflict('The currency cannot change once invoices exist, because their amounts would no longer be true.');
       }
@@ -185,6 +190,19 @@ export function adminRoutes({ db, events, notify }) {
     }, () => ({ detail: changedFields(before, input) }));
     changed(req);
     res.json({ ok: true });
+  });
+  router.get('/plan', async (req, res) => {
+    const { max_doctors, max_patients } = await req.store.subscription.get();
+    res.json({
+      ...(await planOf(req.store)), usage: await req.store.subscription.usage(), limits: { doctors: max_doctors, patients: max_patients },
+      grace_days: GRACE_DAYS, trial_days: TRIAL_DAYS, reference: req.clinic.slug, instructions: billing.instructions,
+      plans: ['starter', 'pro'].map((id) => ({ id, name: PLANS[id].name, price: billing.prices[id] ?? null, limits: { doctors: PLANS[id].max_doctors, patients: PLANS[id].max_patients }, features: PLANS[id].features })),
+    });
+  });
+  router.get('/onboarding', async (req, res) => res.json(await onboardingOf(req.store, req.clinic)));
+  router.post('/onboarding', async (req, res) => {
+    const input = parse(z.object({ done: z.enum(['profile', 'share']).optional(), closed: z.boolean().optional() }), req.body);
+    res.json(await updateOnboarding(req.store, input));
   });
   router.get('/reminders', async (req, res) => {
     const texts = wording((await req.store.staff.branding()).reminder_template);
