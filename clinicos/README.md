@@ -7,6 +7,7 @@ Stage 3: audit log, two-factor sign-in, screen lock, encryption at rest, backups
 Stage 4: email, with confirmations, reminders, invitations and password resets.
 Stage 5: printable prescriptions and receipts, inventory, WhatsApp and SMS reminders, clinic branding.
 Stage 6: moving appointments, time off.
+Stage 7: ready for Pakistan, with rupees and +92 as defaults, and Urdu instructions on prescriptions.
 
 ## Run it
 
@@ -22,17 +23,17 @@ Open http://localhost:3000. Each start applies pending migrations, seeds the dem
 | Demo account | Role | Password |
 |---|---|---|
 | owner@demo.clinic | Owner | demo1234 |
-| okafor@demo.clinic | Doctor, general practice | demo1234 |
-| fischer@demo.clinic | Doctor, dentistry | demo1234 |
+| raza@demo.clinic | Doctor, general practice | demo1234 |
+| malik@demo.clinic | Doctor, dentistry | demo1234 |
 | reception@demo.clinic | Reception | demo1234 |
 
-The patient booking page is at `/book/harbour-street`. Press `?` in the app for keyboard shortcuts.
+The patient booking page is at `/book/gulberg-family`. Press `?` in the app for keyboard shortcuts.
 
 `npm test` runs the API suite on in-memory SQLite databases. With `TEST_DATABASE_URL` set to a PostgreSQL server where it may create databases, the same suite runs there, plus the tests for several servers sharing one database. `npm run db:reset` deletes the development database. Settings are listed in `.env.example`.
 
 ## Public demo
 
-`api/index.js` and `vercel.json` run a shared demo on Vercel, with this folder as the project's root directory and `JWT_SECRET` and `DATA_KEY` set. Give it a PostgreSQL database too (`DATABASE_URL`, which the Vercel Marketplace sets when you connect one). Vercel runs several copies of the app, and without a shared database each keeps its own data in memory, so entries seem to come and go. The demo clears its database every day and refuses to start on one that holds a real clinic. Accounts and settings are locked. **Never use it for a real clinic.** A real installation is a server that stays on and has a disk, running `npm start`.
+`api/index.js` and `vercel.json` run a shared demo on Vercel, with this folder as the project's root directory and `JWT_SECRET` and `DATA_KEY` set. Give it a PostgreSQL database too (`DATABASE_URL`, which the Vercel Marketplace sets when you connect one). Vercel runs several copies of the app, and without a shared database each keeps its own data in memory, so entries seem to come and go. The demo clears its database every day, and when a new version brings a different demo clinic, and refuses to start on one that holds a real clinic. Accounts and settings are locked. **Never use it for a real clinic.** A real installation is a server that stays on and has a disk, running `npm start`.
 
 ## Running on Render
 
@@ -103,9 +104,11 @@ Add `--clear-two-factor` if they also lost their phone and recovery codes.
 
 **Documents** are at `/print/prescription/:visitId` and `/print/invoice/:invoiceId`: one A4 page each, saved as PDF from the browser's print dialog. Long ones shrink by up to 30% to stay on one page, then run on. They take the logo, accent colour, contact details and footer note from Settings, Clinic. A prescription leaves out the diagnosis and notes. Reception cannot open prescriptions.
 
+**Urdu instructions** are a second table on the prescription: how often, for how long and how to take each medicine. *Add Urdu instructions* above the page turns them on or off for that computer; clinics with country code 92 start with them on. The phrases are a fixed list in `public/js/urdu.js`, matched word for word. Anything else is printed as the doctor wrote it, and a notice on screen, not on paper, says so. Doctors can also type Urdu into any field. **Have a doctor who reads Urdu check that list before using it with patients.**
+
 **Inventory** quantities only change through a restock, a deduction or a corrected count, each written to `inventory_transactions` in the same step, so an item's quantity always equals the sum of its history. Items are removed, not deleted.
 
-**WhatsApp and SMS** messages are written by ClinicOS and sent by a person. *Send via WhatsApp* opens WhatsApp with the text filled in; *Copy SMS text* puts it on the clipboard. `message_logs` records `opened`, because the app cannot see whether it was then sent; staff can mark it `sent`. The *Reminder sent* badge appears from the first log entry. Local phone numbers need a country code in Settings, Reminders. These are separate from the automatic email reminders.
+**WhatsApp and SMS** messages are written by ClinicOS and sent by a person. *Send via WhatsApp* opens WhatsApp with the text filled in; *Copy SMS text* puts it on the clipboard. `message_logs` records `opened`, because the app cannot see whether it was then sent; staff can mark it `sent`. The *Reminder sent* badge appears from the first log entry. Local phone numbers need a country code, given at sign-up (92 is filled in for Pakistan) or in Settings, Reminders. These are separate from the automatic email reminders.
 
 **Money** is stored as integer hundredths, so three-decimal currencies such as KWD are not offered. The currency is fixed once a clinic has an invoice. Payments are append-only: setting an invoice back to Pending adds offsetting entries dated today.
 

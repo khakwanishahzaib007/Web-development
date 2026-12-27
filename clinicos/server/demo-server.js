@@ -7,7 +7,7 @@ import { createDemo } from './demo.js';
 const { DATABASE_URL, PORT = '3000', DEMO_TIMEZONE, CLIENT_IP_HEADER, COOKIE_SECURE } = process.env;
 const handler = createDemo({
   // In memory, nothing outlives the process, so its keys need not either. A shared database needs fixed ones.
-  databaseUrl: DATABASE_URL || null, jwtSecret: process.env.JWT_SECRET || randomBytes(48).toString('hex'), dataKey: process.env.DATA_KEY ? parseKey(process.env.DATA_KEY) : randomBytes(32), timezone: DEMO_TIMEZONE || 'UTC', pollSeconds: Number(process.env.LIVE_POLL_SECONDS) || null,
+  databaseUrl: DATABASE_URL || null, jwtSecret: process.env.JWT_SECRET || randomBytes(48).toString('hex'), dataKey: process.env.DATA_KEY ? parseKey(process.env.DATA_KEY) : randomBytes(32), timezone: DEMO_TIMEZONE || undefined, pollSeconds: Number(process.env.LIVE_POLL_SECONDS) || null,
   cookieSecure: COOKIE_SECURE ? COOKIE_SECURE === 'true' : process.env.NODE_ENV === 'production', clientIpHeader: CLIENT_IP_HEADER?.toLowerCase() || null,
 });
 const server = createServer((req, res) => {

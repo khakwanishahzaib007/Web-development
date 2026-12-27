@@ -62,8 +62,8 @@ export async function startApp({ rateLimits = false, signupsOpen = true, file = 
     /** Runs the mail worker once and returns what it sent. */
     async deliver() { const from = sent.length; await delivery.run(); return sent.slice(from); }, client, login,
     owner: () => login('owner@demo.clinic'),
-    doctor: () => login('okafor@demo.clinic'),
-    dentist: () => login('fischer@demo.clinic'),
+    doctor: () => login('raza@demo.clinic'),
+    dentist: () => login('malik@demo.clinic'),
     desk: () => login('reception@demo.clinic'),
     async close() { events.close(); server.closeAllConnections(); await new Promise((r) => server.close(r)); await db.close(); },
   };

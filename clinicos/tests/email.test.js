@@ -15,7 +15,7 @@ let page;
 before(async () => {
   app = await startApp();
   [desk, owner] = [await app.desk(), await app.owner()];
-  page = (await app.client().get('/api/public/harbour-street')).body;
+  page = (await app.client().get('/api/public/gulberg-family')).body;
 });
 after(() => app.close());
 
@@ -24,9 +24,9 @@ const tokenIn = (message) => /#(\S+)/.exec(message.text)[1];
 const book = async (extra) => {
   const service = page.services.find((s) => s.name === 'Annual health check');
   const date = extra?.date ?? addDays(page.today, 3);
-  const { slots } = (await app.client().get(`/api/public/harbour-street/slots?doctor_id=${service.doctor_id}&service_id=${service.id}&date=${date}`)).body;
+  const { slots } = (await app.client().get(`/api/public/gulberg-family/slots?doctor_id=${service.doctor_id}&service_id=${service.id}&date=${date}`)).body;
   const input = { doctor_id: service.doctor_id, service_id: service.id, date, time: slots[0], full_name: 'Mail Person', phone: '555 400 5000', email: 'person@mail.test', reason: 'PRIVATE-REASON', ...extra };
-  assert.equal((await app.client().post('/api/public/harbour-street/book', input)).status, 201);
+  assert.equal((await app.client().post('/api/public/gulberg-family/book', input)).status, 201);
   const { appointments } = (await desk.get(`/api/appointments?date=${date}`)).body;
   return appointments.find((a) => a.start_time === input.time && a.status === 'scheduled');
 };
@@ -45,9 +45,9 @@ test('a booking is confirmed by email, without private details, and can be cance
   const booked = await book();
   const [message, ...rest] = await app.deliver();
   assert.equal(rest.length, 0);
-  assert.deepEqual([message.to, message.fromName], ['person@mail.test', 'Harbour Street Clinic']);
+  assert.deepEqual([message.to, message.fromName], ['person@mail.test', 'Gulberg Family Clinic']);
   for (const part of [message.subject, message.text, message.html]) assert.doesNotMatch(part, /PRIVATE-REASON|Mail Person|health check/i);
-  assert.match(message.text, /Dr\. Samuel Okafor/);
+  assert.match(message.text, /Dr\. Ahmed Raza/);
   assert.match(message.text, /https:\/\/clinic\.test\/appointment#/);
   assert.equal((await app.deliver()).length, 0, 'sent once');
   const stored = await app.db.get(`SELECT * FROM messages WHERE status = 'sent'`);
@@ -142,10 +142,10 @@ test('forgotten passwords: same answer for everyone, one short-lived link, no fl
   const ask = async (email) => { const r = await app.client().post('/api/auth/forgot', { email }); await new Promise((d) => setTimeout(d, 60)); return [r.status, JSON.stringify(r.body)]; };
   const unknown = await ask('nobody@nowhere.test');
   assert.equal((await app.deliver()).length, 0);
-  assert.deepEqual(await ask('fischer@demo.clinic'), unknown);
-  await ask('fischer@demo.clinic');
+  assert.deepEqual(await ask('malik@demo.clinic'), unknown);
+  await ask('malik@demo.clinic');
   const sent = await app.deliver();
-  assert.deepEqual(sent.map((m) => m.to), ['fischer@demo.clinic'], 'asking twice sends one');
+  assert.deepEqual(sent.map((m) => m.to), ['malik@demo.clinic'], 'asking twice sends one');
   const { expires_at } = await app.db.get('SELECT expires_at FROM user_links');
   assert.ok(Date.parse(expires_at) - Date.now() <= 3_600_000);
   assert.equal((await app.client().post('/api/auth/link', { token: tokenIn(sent[0]), password: PASSWORD })).status, 200);
@@ -184,7 +184,7 @@ test('demo addresses are never written to through a real mail server', async () 
   const demoOwner = await real.owner();
   assert.equal((await demoOwner.get('/api/admin/email')).body.mode, 'off');
   assert.equal((await demoOwner.post('/api/admin/staff', { full_name: 'New Desk', email: 'new@demo.clinic', role: 'receptionist' })).body.emailed, false);
-  await real.client().post('/api/auth/forgot', { email: 'okafor@demo.clinic' });
+  await real.client().post('/api/auth/forgot', { email: 'raza@demo.clinic' });
   await new Promise((r) => setTimeout(r, 60));
   assert.equal((await real.db.get('SELECT COUNT(*) AS n FROM messages')).n, 0);
   await real.close();

@@ -21,12 +21,13 @@ function revenueChart(days, selected) {
     const x = bar.offsetLeft + bar.offsetWidth / 2;
     tip.style.left = `${Math.max(tip.offsetWidth / 2, Math.min(plot.offsetWidth - tip.offsetWidth / 2, x))}px`;
   };
+  const label = (f) => money(max * f).replace(/[.,]00$/, '');
   const plot = h('div', { class: 'chart-plot', onPointerleave: () => { tip.hidden = true; } },
-    [1, 0.5, 0].map((f) => h('div', { class: 'chart-grid', style: { bottom: `${f * 100}%` } }, h('span', { class: 'num' }, money(max * f).replace(/[.,]00$/, '')))),
+    [1, 0.5, 0].map((f) => h('div', { class: 'chart-grid', style: { bottom: `${f * 100}%` } }, h('span', { class: 'num' }, label(f)))),
     h('div', { class: 'chart-bars' }, days.map((d) => h('div', { class: 'chart-col', tabindex: 0, role: 'img', 'aria-label': `${longDate(d.date)}: ${money(d.total_cents)}`,
       onPointerenter: (e) => show(e.currentTarget, d), onFocus: (e) => show(e.currentTarget, d), onBlur: () => { tip.hidden = true; } },
     h('div', { class: `chart-bar${d.date === selected ? ' is-selected' : ''}`, style: { height: `${(Math.max(0, d.total_cents) / max) * 100}%` } })))), tip);
-  return h('div', { class: 'chart' }, plot, h('div', { class: 'chart-axis small muted', 'aria-hidden': 'true' }, days.map((d, i) => h('span', null, (days.length - 1 - i) % 3 === 0 ? dayMonth(d.date) : ''))));
+  return h('div', { class: 'chart', style: { '--label': String(Math.max(label(1).length, label(0.5).length)) } }, plot, h('div', { class: 'chart-axis small muted', 'aria-hidden': 'true' }, days.map((d, i) => h('span', null, (days.length - 1 - i) % 3 === 0 ? dayMonth(d.date) : ''))));
 }
 
 export async function analyticsView(root) {
@@ -44,7 +45,7 @@ export async function analyticsView(root) {
       heading.textContent = a.date === a.today ? `Today, ${longDate(a.date)}` : longDate(a.date);
       const two = a.revenue_by_day.reduce((s, d) => s + d.total_cents, 0);
       replace(body,
-        h('dl', { class: 'panel stats' },
+        h('dl', { class: 'panel stats', style: { '--longest': String(Math.max(8, money(a.revenue_cents).length)) } },
           stat(a.date === a.today ? 'Today’s revenue' : 'Revenue', money(a.revenue_cents), `${money(a.billed_cents)} billed, ${money(a.outstanding_cents)} still owed`),
           stat('Patients', a.patients, `${plural(a.walk_ins, 'walk-in')}, ${a.still_expected} still to arrive`),
           stat('No-show rate', a.no_show_rate === null ? '–' : percent(a.no_show_rate), a.bookings_due ? `${a.no_shows} of ${plural(a.bookings_due, 'booking')} due so far` : 'No bookings due yet'),

@@ -9,7 +9,7 @@ after(() => app.close());
 const PASSWORD = 'a long enough one';
 const HOURS = { work_start: '08:00', work_end: '18:00', work_days: [0, 1, 2, 3, 4, 5, 6] };
 const form = (n, extra) => ({
-  clinic_name: `Clinic ${n}`, slug: `clinic-${n}`, timezone: 'Asia/Karachi', currency: 'PKR',
+  clinic_name: `Clinic ${n}`, slug: `clinic-${n}`, timezone: 'Asia/Karachi', currency: 'PKR', country_code: '+92',
   full_name: `Owner ${n}`, email: `owner${n}@new.test`, password: PASSWORD, ...extra,
 });
 async function newClinic(n, extra) {
@@ -30,6 +30,8 @@ test('a new clinic goes from sign-up to a paid visit with one practising owner',
   const service = (await owner.get('/api/directory')).body.services[0];
   const walkIn = await owner.post('/api/appointments/walk-in', { new_patient: { full_name: 'First Patient', phone: '0300 1234567' }, doctor_id: doctors[0].id, service_id: service.id });
   assert.deepEqual([walkIn.status, walkIn.body.token], [201, 1]);
+  const draft = (await owner.get(`/api/reminders/draft?appointment=${walkIn.body.id}`)).body;
+  assert.equal(draft.whatsapp_number, '923001234567', 'the code given at sign-up makes local numbers work');
   const { visit_id } = (await owner.post(`/api/appointments/${walkIn.body.id}/status`, { status: 'in_consultation' })).body;
   assert.equal((await owner.put(`/api/visits/${visit_id}`, { notes: 'Fine.' })).status, 200);
   const invoice = (await owner.post('/api/billing/invoices', { visit_id, items: [{ description: 'Check-up', quantity: 1, unit_price_cents: 250000 }] })).body;
@@ -39,6 +41,13 @@ test('a new clinic goes from sign-up to a paid visit with one practising owner',
   assert.equal((await owner.put('/api/admin/clinic', { ...clinic, currency: 'USD' })).status, 409);
   assert.equal((await owner.put('/api/admin/clinic', { ...clinic, currency: 'PKR' })).status, 200);
   assert.equal((await owner.get('/api/auth/me')).body.clinic.name, 'Clinic One');
+});
+
+test('a clinic elsewhere signs up with its own currency, and no code is assumed', async () => {
+  const owner = await newClinic(20, { timezone: 'Europe/London', currency: 'GBP', country_code: '' });
+  assert.equal((await owner.get('/api/admin/reminders')).body.country_code, null);
+  assert.equal(owner.session.clinic.currency, 'GBP');
+  assert.ok((await app.client().post('/api/auth/signup', form(21, { country_code: 'PK' }))).body.error.fields.country_code);
 });
 
 test('sign-up refuses taken addresses and emails, weak passwords and odd input', async () => {
@@ -94,25 +103,25 @@ test('changing your own password needs the current one and ends other sessions',
 test('deactivating protects booked patients, the last owner and yourself', async () => {
   const owner = await app.owner();
   const { staff } = (await owner.get('/api/admin/staff')).body;
-  const okafor = staff.find((s) => s.email.startsWith('okafor'));
-  const path = `/api/admin/staff/${okafor.id}`;
+  const raza = staff.find((s) => s.email.startsWith('raza'));
+  const path = `/api/admin/staff/${raza.id}`;
   const self = staff.find((s) => s.role === 'owner');
   assert.match((await owner.post(`${path}/active`, { active: false })).body.error.message, /still has \d+ open appointments/);
-  assert.equal((await owner.put(path, { full_name: okafor.full_name, email: okafor.email, role: 'receptionist' })).status, 409);
+  assert.equal((await owner.put(path, { full_name: raza.full_name, email: raza.email, role: 'receptionist' })).status, 409);
   assert.equal((await owner.post(`/api/admin/staff/${self.id}/active`, { active: false })).status, 409);
   assert.equal((await owner.put(`/api/admin/staff/${self.id}`, { full_name: self.full_name, email: self.email, role: 'receptionist' })).status, 409);
 
   // Clear the day, then the doctor can go, and their past work still counts.
   const doctor = await app.doctor();
   const before = (await owner.get('/api/analytics')).body;
-  await app.db.run(`UPDATE appointments SET status = 'cancelled' WHERE doctor_id = :id AND status IN ('scheduled', 'checked_in', 'in_consultation')`, { id: okafor.id });
+  await app.db.run(`UPDATE appointments SET status = 'cancelled' WHERE doctor_id = :id AND status IN ('scheduled', 'checked_in', 'in_consultation')`, { id: raza.id });
   assert.equal((await owner.post(`${path}/active`, { active: false })).status, 200);
   assert.equal((await doctor.get('/api/patients')).status, 401);
-  assert.equal((await app.client().post('/api/auth/login', { email: okafor.email, password: 'demo1234' })).status, 401);
+  assert.equal((await app.client().post('/api/auth/login', { email: raza.email, password: 'demo1234' })).status, 401);
   assert.equal((await owner.post(`${path}/link`)).status, 409);
-  assert.ok(!(await owner.get('/api/directory')).body.doctors.some((d) => d.id === okafor.id));
+  assert.ok(!(await owner.get('/api/directory')).body.doctors.some((d) => d.id === raza.id));
   const after = (await owner.get('/api/analytics')).body;
-  assert.equal(after.doctors.find((d) => d.id === okafor.id).collected_cents, before.doctors.find((d) => d.id === okafor.id).collected_cents);
+  assert.equal(after.doctors.find((d) => d.id === raza.id).collected_cents, before.doctors.find((d) => d.id === raza.id).collected_cents);
   assert.equal((await owner.post(`${path}/active`, { active: true })).status, 200);
 });
 
@@ -140,7 +149,7 @@ test('a retired service leaves the menus but keeps its history', async () => {
   const service = (await owner.get('/api/admin/services')).body.services.find((s) => s.name === 'Dental check-up and clean');
   assert.equal((await owner.post(`/api/admin/services/${service.id}/active`, { active: false })).status, 200);
   assert.ok(!(await owner.get('/api/directory')).body.services.some((s) => s.id === service.id));
-  assert.ok(!(await app.client().get('/api/public/harbour-street')).body.services.some((s) => s.id === service.id));
+  assert.ok(!(await app.client().get('/api/public/gulberg-family')).body.services.some((s) => s.id === service.id));
   assert.ok((await owner.get('/api/appointments')).body.appointments.some((a) => a.service_name === service.name));
   const bad = doctorForm(7, { work_start: '18:00', work_end: '09:00', work_days: [] });
   const { fields } = (await owner.post('/api/admin/staff', bad)).body.error;

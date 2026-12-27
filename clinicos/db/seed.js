@@ -4,67 +4,68 @@ import { createClinic, findDemoClinic } from './directory.js';
 import { createStore } from './tenant.js';
 
 export const DEMO_PASSWORD = 'demo1234';
-export const DEMO_SLUG = 'harbour-street';
+export const DEMO_SLUG = 'gulberg-family';
 
 const STAFF = {
   owner: { role: 'owner', full_name: 'Nadia Rahman', email: 'owner@demo.clinic' },
-  gp: { role: 'doctor', full_name: 'Dr. Samuel Okafor', email: 'okafor@demo.clinic', specialty: 'General practice', credentials: 'MBBS, MRCGP. Reg. no. GP-48213', work_start: '08:00', work_end: '18:00', work_days: '0,1,2,3,4,5,6' },
-  dentist: { role: 'doctor', full_name: 'Dr. Lena Fischer', email: 'fischer@demo.clinic', specialty: 'Dentistry', credentials: 'DDS. Reg. no. DN-20377', work_start: '08:00', work_end: '18:00', work_days: '0,1,2,3,4,5,6' },
-  desk: { role: 'receptionist', full_name: 'Marisol Vega', email: 'reception@demo.clinic' },
+  gp: { role: 'doctor', full_name: 'Dr. Ahmed Raza', email: 'raza@demo.clinic', specialty: 'General practice', credentials: 'MBBS, FCPS. Reg. no. DEMO-48213', work_start: '08:00', work_end: '18:00', work_days: '0,1,2,3,4,5,6' },
+  dentist: { role: 'doctor', full_name: 'Dr. Sana Malik', email: 'malik@demo.clinic', specialty: 'Dentistry', credentials: 'BDS, FCPS. Reg. no. DEMO-20377', work_start: '08:00', work_end: '18:00', work_days: '0,1,2,3,4,5,6' },
+  desk: { role: 'receptionist', full_name: 'Ayesha Khan', email: 'reception@demo.clinic' },
 };
 export const demoAccounts = () => Object.values(STAFF).map(({ role, full_name, email }) => ({ role, full_name, email }));
 
 const SERVICES = {
-  consult: { name: 'General consultation', duration_min: 15, price_cents: 6500, doctor: 'gp' },
-  followUp: { name: 'Follow-up visit', duration_min: 15, price_cents: 4000 },
-  health: { name: 'Annual health check', duration_min: 30, price_cents: 14000, doctor: 'gp' },
-  dental: { name: 'Dental check-up and clean', duration_min: 30, price_cents: 9500, doctor: 'dentist' },
-  filling: { name: 'Composite filling', duration_min: 45, price_cents: 18000, doctor: 'dentist' },
-  extraction: { name: 'Tooth extraction', duration_min: 45, price_cents: 22000, doctor: 'dentist', bookable: 0 },
+  consult: { name: 'General consultation', duration_min: 15, price_cents: 200000, doctor: 'gp' },
+  followUp: { name: 'Follow-up visit', duration_min: 15, price_cents: 100000 },
+  health: { name: 'Annual health check', duration_min: 30, price_cents: 500000, doctor: 'gp' },
+  dental: { name: 'Dental check-up and clean', duration_min: 30, price_cents: 350000, doctor: 'dentist' },
+  filling: { name: 'Composite filling', duration_min: 45, price_cents: 600000, doctor: 'dentist' },
+  extraction: { name: 'Tooth extraction', duration_min: 45, price_cents: 500000, doctor: 'dentist', bookable: 0 },
 };
+// Made-up people. No network uses 0399, so a reminder sent from the demo reaches nobody.
 // name, phone, dob, sex, blood group, address, allergies, flags
 const PATIENTS = [
-  ['Amara Nwosu', '(555) 010-2231', '1988-03-14', 'female', 'O+', '18 Quay Lane', ['Penicillin'], []],
-  ['Benjamin Hartley', '(555) 010-4478', '1959-11-02', 'male', 'A+', '4 Mill Court', ['Aspirin'], ['Hypertension', 'On warfarin']],
-  ['Chloe Dubois', '(555) 010-1190', '1996-07-25', 'female', 'B+', '72 Alder Street', [], []],
-  ['Daniel Kowalski', '(555) 010-8823', '1979-01-30', 'male', 'O-', '9 Station Road', [], ['Type 2 diabetes']],
-  ['Elif Demir', '(555) 010-3317', '1991-09-08', 'female', 'AB+', '31 Harbour Street', ['Latex'], ['Pregnant, 2nd trimester']],
-  ['Farhan Siddiqui', '(555) 010-7702', '1984-05-19', 'male', 'B+', '15 Beacon Hill', [], []],
-  ['Grace Whitmore', '(555) 010-5564', '1947-12-11', 'female', 'A-', '2 Orchard Close', ['Sulfa drugs', 'Codeine'], ['Fall risk', 'Hard of hearing']],
-  ['Hugo Martins', '(555) 010-9135', '2016-04-03', 'male', 'O+', '56 Willow Way', ['Peanuts'], ['Minor: guardian Paula Martins']],
-  ['Isla Campbell', '(555) 010-6641', '2001-08-17', 'female', null, '88 Fern Avenue', [], ['Asthma']],
-  ['Jonah Reyes', '(555) 010-2098', '1993-02-21', 'male', 'A+', '7 Canal View', [], []],
-  ['Keiko Tanaka', '(555) 010-4410', '1972-06-06', 'female', 'AB-', '40 Lighthouse Row', ['Ibuprofen'], []],
-  ['Liam O’Connor', '(555) 010-3859', '1986-10-28', 'male', 'O+', '23 Market Square', [], ['Dental anxiety']],
-  ['Maya Patel', '(555) 010-7276', '1999-12-05', 'female', 'B-', '61 Rosewood Drive', [], []],
-  ['Noah Lindqvist', '(555) 010-5023', '1968-03-29', 'male', 'A+', '12 Granary Wharf', ['Local anaesthetic (articaine)'], ['Pacemaker']],
-  ['Olivia Brandt', '(555) 010-8167', '1990-11-13', 'female', null, '5 Chapel Street', [], []],
+  ['Amna Javed', '0399 5552231', '1988-03-14', 'female', 'O+', '18 Canal View, Lahore', ['Penicillin'], []],
+  ['Bashir Ahmed', '0399 5554478', '1959-11-02', 'male', 'A+', '4 Model Town, Lahore', ['Aspirin'], ['Hypertension', 'On warfarin']],
+  ['Hira Aslam', '0399 5551190', '1996-07-25', 'female', 'B+', '72 Garden Town, Lahore', [], []],
+  ['Imran Butt', '0399 5558823', '1979-01-30', 'male', 'O-', '9 Johar Town, Lahore', [], ['Type 2 diabetes']],
+  ['Fatima Noor', '0399 5553317', '1991-09-08', 'female', 'AB+', '31 Faisal Town, Lahore', ['Latex'], ['Pregnant, 2nd trimester']],
+  ['Farhan Siddiqui', '0399 5557702', '1984-05-19', 'male', 'B+', '15 Iqbal Town, Lahore', [], []],
+  ['Zubaida Begum', '0399 5555564', '1947-12-11', 'female', 'A-', '2 Shadman, Lahore', ['Sulfa drugs', 'Codeine'], ['Fall risk', 'Hard of hearing']],
+  ['Hamza Tariq', '0399 5559135', '2016-04-03', 'male', 'O+', '56 Wapda Town, Lahore', ['Peanuts'], ['Minor: guardian Tariq Mehmood']],
+  ['Iqra Shahid', '0399 5556641', '2001-08-17', 'female', null, '88 Valencia, Lahore', [], ['Asthma']],
+  ['Usman Ghani', '0399 5552098', '1993-02-21', 'male', 'A+', '7 Township, Lahore', [], []],
+  ['Kausar Parveen', '0399 5554410', '1972-06-06', 'female', 'AB-', '40 Samanabad, Lahore', ['Ibuprofen'], []],
+  ['Bilal Hussain', '0399 5553859', '1986-10-28', 'male', 'O+', '23 Gulshan-e-Ravi, Lahore', [], ['Dental anxiety']],
+  ['Mahnoor Sheikh', '0399 5557276', '1999-12-05', 'female', 'B-', '61 Cavalry Ground, Lahore', [], []],
+  ['Nadeem Akhtar', '0399 5555023', '1968-03-29', 'male', 'A+', '12 Muslim Town, Lahore', ['Local anaesthetic (articaine)'], ['Pacemaker']],
+  ['Rabia Yousaf', '0399 5558167', '1990-11-13', 'female', null, '5 Askari, Lahore', [], []],
 ];
 // name, code, category, quantity, unit, reorder level, unit cost, days until expiry. Two are low, one expires soon.
 const INVENTORY = [
-  ['Nitrile gloves, medium', 'GLV-M', 'Protective wear', 34, 'box', 10, 850, 720],
-  ['Surgical masks, type IIR', 'MSK-2R', 'Protective wear', 4, 'box', 8, 620, 540],
-  ['Syringes, 5 ml', 'SYR-05', 'Injection', 260, 'piece', 100, 18, 900],
-  ['Hypodermic needles, 25G', 'NDL-25', 'Injection', 180, 'piece', 100, 12, 860],
-  ['Lidocaine 2% cartridges', 'ANA-LID', 'Anaesthesia', 45, 'cartridge', 20, 95, 21],
-  ['Composite resin, shade A2', 'RES-A2', 'Dental materials', 2, 'syringe', 3, 3400, 300],
-  ['Dental bibs', 'BIB-01', 'Dental materials', 320, 'piece', 100, 8, null],
-  ['Sterile gauze, 10 x 10 cm', 'GAU-10', 'Dressings', 48, 'pack', 15, 240, 1100],
-  ['Alcohol swabs', 'SWB-70', 'Cleaning', 22, 'box', 6, 310, 640],
-  ['Surface disinfectant, 5 L', 'DIS-5L', 'Cleaning', 5, 'bottle', 2, 2750, 410],
+  ['Nitrile gloves, medium', 'GLV-M', 'Protective wear', 34, 'box', 10, 180000, 720],
+  ['Surgical masks, type IIR', 'MSK-2R', 'Protective wear', 4, 'box', 8, 60000, 540],
+  ['Syringes, 5 ml', 'SYR-05', 'Injection', 260, 'piece', 100, 2500, 900],
+  ['Hypodermic needles, 25G', 'NDL-25', 'Injection', 180, 'piece', 100, 1200, 860],
+  ['Lidocaine 2% cartridges', 'ANA-LID', 'Anaesthesia', 45, 'cartridge', 20, 12000, 21],
+  ['Composite resin, shade A2', 'RES-A2', 'Dental materials', 2, 'syringe', 3, 550000, 300],
+  ['Dental bibs', 'BIB-01', 'Dental materials', 320, 'piece', 100, 1000, null],
+  ['Sterile gauze, 10 x 10 cm', 'GAU-10', 'Dressings', 48, 'pack', 15, 18000, 1100],
+  ['Alcohol swabs', 'SWB-70', 'Cleaning', 22, 'box', 6, 35000, 640],
+  ['Surface disinfectant, 5 L', 'DIS-5L', 'Cleaning', 5, 'bottle', 2, 320000, 410],
 ];
 const rx = (drug, dose, frequency, duration, instructions = null) => ({ drug, dose, frequency, duration, instructions });
 const CASES = {
-  sinusitis: { service: 'consult', reason: 'Blocked nose and facial pressure', diagnosis: 'Acute viral sinusitis', notes: 'Six days of congestion with frontal pressure. Afebrile. No purulent discharge, no orbital signs.\nAdvised saline rinses and fluids. Return if fever develops or symptoms pass 10 days.', prescriptions: [rx('Mometasone nasal spray', '50 mcg', 'Two sprays each nostril, once daily', '14 days')] },
+  sinusitis: { service: 'consult', reason: 'Blocked nose and facial pressure', diagnosis: 'Acute viral sinusitis', notes: 'Six days of congestion with frontal pressure. Afebrile. No purulent discharge, no orbital signs.\nAdvised saline rinses and fluids. Return if fever develops or symptoms pass 10 days.', prescriptions: [rx('Mometasone nasal spray', '50 mcg', 'Once daily', '14 days', 'Two sprays in each nostril')] },
   bp: { service: 'followUp', reason: 'Blood pressure review', diagnosis: 'Essential hypertension, improving', notes: 'Home readings average 136/84, down from 152/92. No dizziness or ankle swelling.\nContinue current dose. Repeat renal panel in 3 months.', prescriptions: [rx('Amlodipine', '5 mg', 'Once daily', '90 days', 'Take at the same time each morning')], followUp: 90 },
   diabetes: { service: 'followUp', reason: 'Diabetes review', diagnosis: 'Type 2 diabetes mellitus', notes: 'HbA1c 7.4%, previously 8.1%. Foot exam normal, sensation intact.\nDiscussed evening snacking. Retinal screening is due.', prescriptions: [rx('Metformin', '1000 mg', 'Twice daily', '90 days', 'Take with food')], followUp: 90 },
   bpNew: { service: 'consult', reason: 'Headaches, high reading at pharmacy', diagnosis: 'Essential hypertension, new diagnosis', notes: '158/96 and 154/94 seated, ten minutes apart. Fundi normal, ECG normal.\nStarted treatment. Home readings twice a day for two weeks, reduce salt.', prescriptions: [rx('Amlodipine', '2.5 mg', 'Once daily', '30 days')], followUp: 30 },
   bpRaise: { service: 'followUp', reason: 'Blood pressure review', diagnosis: 'Essential hypertension, not yet controlled', notes: 'Home readings average 152/92. Taking tablets daily, no side effects.\nDose increased to 5 mg.', prescriptions: [rx('Amlodipine', '5 mg', 'Once daily', '30 days')], followUp: 30 },
   diabetesNew: { service: 'consult', reason: 'Tired and thirsty', diagnosis: 'Type 2 diabetes mellitus, new diagnosis', notes: 'HbA1c 8.1%, fasting glucose 9.4 mmol/L. No ketones. BMI 29.\nStarted metformin, referred for diabetes education and eye screening.', prescriptions: [rx('Metformin', '500 mg', 'Twice daily', '90 days', 'Take with food')], followUp: 90 },
   back: { service: 'consult', reason: 'Lower back pain after lifting', diagnosis: 'Mechanical lower back pain', notes: 'Three days of right-sided lumbar pain, no radiation. Straight leg raise negative, no red flags.\nStay active, heat packs, physio exercises given.', prescriptions: [rx('Paracetamol', '1 g', 'Every 6 hours if needed', '5 days', 'No more than 4 g in 24 hours')] },
-  asthma: { service: 'consult', reason: 'Wheeze with exercise', diagnosis: 'Exercise-induced asthma', notes: 'Peak flow 410 L/min, 88% of predicted. Chest clear at rest.\nInhaler technique checked and corrected.', prescriptions: [rx('Salbutamol inhaler', '100 mcg', 'Two puffs 15 minutes before exercise', '60 days')], followUp: 30 },
+  asthma: { service: 'consult', reason: 'Wheeze with exercise', diagnosis: 'Exercise-induced asthma', notes: 'Peak flow 410 L/min, 88% of predicted. Chest clear at rest.\nInhaler technique checked and corrected.', prescriptions: [rx('Salbutamol inhaler', '100 mcg', 'If needed', '60 days', 'Two puffs, 15 minutes before exercise')], followUp: 30 },
   health: { service: 'health', reason: 'Annual health check', diagnosis: 'Routine examination, no concerns', notes: 'BP 122/78, BMI 24.1, heart sounds normal. Bloods taken: full blood count, lipids, glucose.\nResults by phone within a week.', prescriptions: [] },
-  clean: { service: 'dental', reason: 'Six-month check-up', diagnosis: 'Mild gingivitis', notes: 'Generalised light plaque, calculus on lower anteriors removed. No new caries on bitewings.\nShowed interdental brush technique.', prescriptions: [rx('Chlorhexidine mouthwash', '0.2%, 10 ml', 'Twice daily', '7 days', 'Rinse for one minute, at least 30 minutes after brushing')], followUp: 180 },
+  clean: { service: 'dental', reason: 'Six-month check-up', diagnosis: 'Mild gingivitis', notes: 'Generalised light plaque, calculus on lower anteriors removed. No new caries on bitewings.\nShowed interdental brush technique.', prescriptions: [rx('Chlorhexidine mouthwash', '0.2%, 10 ml', 'Twice daily', '7 days', 'Rinse your mouth, do not swallow')], followUp: 180 },
   filling: { service: 'filling', reason: 'Sensitivity to cold, upper left', diagnosis: 'Caries, tooth 26 (occlusal)', notes: 'Caries into dentine on 26. Lidocaine infiltration, composite A2 placed under rubber dam. Occlusion checked.\nMay be sensitive for a few days.', prescriptions: [] },
   extraction: { service: 'extraction', reason: 'Broken molar, painful', diagnosis: 'Unrestorable fracture, tooth 47', notes: 'Consent obtained. Simple extraction of 47, socket intact, haemostasis achieved with pressure.\nWritten aftercare given: no smoking or straws for 48 hours.', prescriptions: [rx('Paracetamol', '1 g', 'Every 6 hours', '3 days')], followUp: 7 },
 };
@@ -80,7 +81,7 @@ const doctorFor = (serviceKey) => SERVICES[serviceKey].doctor ?? 'gp';
 
 async function createBase(db, timezone) {
   const clinicId = await createClinic(db, {
-    slug: DEMO_SLUG, name: 'Harbour Street Clinic', phone: '(555) 010-1000', address: '12 Harbour Street', timezone, is_demo: 1, country_code: '1',
+    slug: DEMO_SLUG, name: 'Gulberg Family Clinic', phone: '0399 5551000', address: '12 Main Boulevard, Gulberg, Lahore', timezone, is_demo: 1, currency: 'PKR', country_code: '92',
     footer_note: 'Thank you for visiting. Please bring this document to your next appointment.',
   });
   const store = createStore(db, clinicId);
@@ -91,7 +92,7 @@ async function createBase(db, timezone) {
     await store.staff.createService({ ...service, doctor_id: doctor ? staff[doctor] : null, sort_order: i });
   }
   for (const [full_name, phone, dob, sex, blood_group, address, allergies, flags] of PATIENTS) {
-    const email = `${full_name.toLowerCase().replace(/[^a-z ]/g, '').replace(' ', '.')}@example.com`;
+    const email = `${full_name.toLowerCase().replace(' ', '.')}@example.com`;
     await store.patients.create({ full_name, phone, email, dob, sex, blood_group, address, allergies, flags });
   }
   return store;
@@ -216,6 +217,7 @@ async function seedToday(store, refs, deskId, clinicTime, now) {
 export function seedDemo(db, { timezone, now = new Date() }) {
   return db.tx(async () => {
     const existing = await findDemoClinic(db);
+    if (existing && existing.slug !== DEMO_SLUG) return 'from an older version, left as it is. "npm run db:reset" builds the new one';
     const store = existing ? createStore(db, existing.id) : await createBase(db, timezone);
     const clinicTime = clinicNow(existing?.timezone ?? timezone, now);
     const refs = await loadRefs(store);

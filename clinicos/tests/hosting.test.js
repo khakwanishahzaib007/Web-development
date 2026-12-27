@@ -102,7 +102,7 @@ test('a production server copies backups off-site and comes back from one on an 
 test('the public demo runs as one plain server, and says when it is healthy', async () => {
   const demo = await start('server/demo-server.js', {});
   assert.deepEqual(await (await fetch(`${demo.url}/healthz`)).json(), { ok: true });
-  const { public_demo } = await (await fetch(`${demo.url}/api/public/harbour-street`)).json();
+  const { public_demo } = await (await fetch(`${demo.url}/api/public/gulberg-family`)).json();
   assert.equal(public_demo, true);
   assert.equal(await demo.stop(), 0);
 });

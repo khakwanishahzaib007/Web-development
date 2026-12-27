@@ -32,12 +32,12 @@ test('walk-in → consultation → note and prescription → paid invoice → ow
   const [desk, doctor, owner] = [await app.desk(), await app.doctor(), await app.owner()];
   const before = (await owner.get('/api/analytics')).body;
   const { doctors, services } = (await desk.get('/api/directory')).body;
-  const okafor = doctors.find((d) => d.full_name.includes('Okafor'));
+  const raza = doctors.find((d) => d.full_name.includes('Raza'));
   const service = services.find((s) => s.name === 'General consultation');
 
   const walkIn = await desk.post('/api/appointments/walk-in', {
     new_patient: { full_name: 'Test Walkin', phone: '555 123 4567', allergies: ['Penicillin'] },
-    doctor_id: okafor.id, service_id: service.id, reason: 'Cough',
+    doctor_id: raza.id, service_id: service.id, reason: 'Cough',
   });
   assert.equal(walkIn.status, 201);
   assert.equal(walkIn.body.status, 'checked_in');
@@ -79,7 +79,7 @@ test('walk-in → consultation → note and prescription → paid invoice → ow
   assert.equal(now.no_show_rate, before.no_show_rate, 'walk-ins do not dilute the no-show rate');
   const expectedWait = (before.average_wait_min * before.waits_counted + 30) / (before.waits_counted + 1);
   assert.ok(Math.abs(now.average_wait_min - expectedWait) < 0.1);
-  const row = (a) => a.doctors.find((d) => d.id === okafor.id);
+  const row = (a) => a.doctors.find((d) => d.id === raza.id);
   assert.equal(row(now).patients, row(before).patients + 1);
   assert.equal(row(now).collected_cents, row(before).collected_cents + 8000);
 
@@ -138,8 +138,8 @@ test('the queue only allows sensible moves', async () => {
 test('patient search matches name, phone in any format, and ID', async () => {
   const desk = await app.desk();
   const names = async (q) => (await desk.get(`/api/patients?q=${encodeURIComponent(q)}`)).body.rows.map((p) => p.full_name);
-  assert.deepEqual(await names('amara'), ['Amara Nwosu']);
-  assert.deepEqual(await names('555-010-2231'), ['Amara Nwosu']);
-  assert.deepEqual(await names('P-1003'), ['Chloe Dubois']);
+  assert.deepEqual(await names('amna'), ['Amna Javed']);
+  assert.deepEqual(await names('0399-555-2231'), ['Amna Javed']);
+  assert.deepEqual(await names('P-1003'), ['Hira Aslam']);
   assert.deepEqual(await names('%'), [], 'wildcards are literal');
 });

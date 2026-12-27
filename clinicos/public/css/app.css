@@ -183,10 +183,10 @@ h4 { margin: 0 0 var(--s1); font-size: var(--text-sm); }
 
 /* Performance */
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.stat { padding: var(--s5); }
+.stat { padding: var(--s5); container-type: inline-size; }
 .stat + .stat { border-left: 1px solid var(--line); }
 .stat dt { font-weight: 600; }
-.stat-value { margin: var(--s1) 0; font-size: var(--text-2xl); font-weight: 700; line-height: 1.15; }
+.stat-value { margin: var(--s1) 0; font-size: min(var(--text-2xl), calc(100cqi / (var(--longest) * .62))); font-weight: 700; line-height: 1.15; white-space: nowrap; } /* --longest: characters in the longest figure, so large amounts fit */
 .section-head { margin-bottom: var(--s4); }
 .util th:first-child, .util td:first-child { padding-left: 0; }
 .util th:last-child, .util td:last-child { padding-right: 0; }
@@ -194,7 +194,7 @@ h4 { margin: 0 0 var(--s1); font-size: var(--text-sm); }
 .util-line { display: flex; gap: var(--s3); align-items: baseline; margin-bottom: 6px; }
 .meter { height: 8px; border-radius: 4px; background: var(--brand-tint); overflow: hidden; }
 .meter div { height: 100%; background: var(--brand); border-radius: 0 4px 4px 0; }
-.chart { padding-left: 64px; }
+.chart { padding-left: max(64px, calc(var(--label) * .5rem + 14px)); } /* --label: characters in the longest amount */
 .chart-plot { position: relative; height: 200px; margin-top: var(--s5); }
 .chart-grid { position: absolute; inset-inline: 0; height: 1px; background: var(--line); }
 .chart-grid span { position: absolute; right: calc(100% + 10px); transform: translateY(-50%); font-size: .8125rem; color: var(--ink-2); }

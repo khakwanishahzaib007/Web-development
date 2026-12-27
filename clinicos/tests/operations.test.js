@@ -34,7 +34,7 @@ test('stock moves are logged, reach the dashboard, and never go below zero', asy
   assert.equal((await move('adjustment', 120)).status, 400);
   assert.equal((await move('usage', 0)).status, 400);
   const { transactions } = (await owner.get(`/api/inventory/transactions?item=${bibs.id}`)).body;
-  assert.deepEqual(transactions.slice(0, 3).map((x) => [x.type, x.quantity_delta, x.user_name]), [['adjustment', -20, 'Marisol Vega'], ['restock', 50, 'Marisol Vega'], ['usage', -230, 'Marisol Vega']]);
+  assert.deepEqual(transactions.slice(0, 3).map((x) => [x.type, x.quantity_delta, x.user_name]), [['adjustment', -20, 'Ayesha Khan'], ['restock', 50, 'Ayesha Khan'], ['usage', -230, 'Ayesha Khan']]);
   // Two people taking the last of something: only one can.
   const { id } = (await desk.post('/api/inventory', newItem)).body;
   const race = await Promise.all([1, 2, 3].map(() => desk.post(`/api/inventory/${id}/stock`, { type: 'usage', quantity: 4 })));
@@ -58,10 +58,10 @@ test('reminders are filled in, logged against the appointment, and stored encryp
   const { appointments } = await today();
   const scheduled = appointments.find((a) => a.status === 'scheduled');
   const draft = (await desk.get(`/api/reminders/draft?appointment=${scheduled.id}`)).body;
-  assert.match(draft.whatsapp_number, /^1555010\d{4}$/);
+  assert.match(draft.whatsapp_number, /^92399555\d{4}$/);
   const [message] = draft.messages;
   assert.equal(message.template, 'appointment');
-  for (const part of [scheduled.patient_name, scheduled.doctor_name, 'Harbour Street Clinic']) assert.ok(message.body.includes(part), part);
+  for (const part of [scheduled.patient_name, scheduled.doctor_name, 'Gulberg Family Clinic']) assert.ok(message.body.includes(part), part);
   assert.doesNotMatch(draft.messages.map((m) => m.body).join(), /[{}]/);
   const missed = appointments.find((a) => a.status === 'no_show');
   assert.equal((await desk.get(`/api/reminders/draft?appointment=${missed.id}`)).body.messages[0].template, 'missed');
@@ -81,11 +81,11 @@ test('reminders are filled in, logged against the appointment, and stored encryp
 });
 
 test('balances and follow-ups are offered from the patient, and doctors see no money', async () => {
-  const invoice = (await desk.get('/api/billing/invoices?status=partial')).body.invoices.find((i) => i.patient_name === 'Olivia Brandt');
+  const invoice = (await desk.get('/api/billing/invoices?status=partial')).body.invoices.find((i) => i.patient_name === 'Rabia Yousaf');
   const names = async (who) => (await who.get(`/api/reminders/draft?patient=${invoice.patient_id}`)).body.messages;
   const all = await names(desk);
   assert.deepEqual(all.map((m) => m.template), ['follow_up', 'balance']);
-  assert.match(all[1].body, /\$47\.50/);
+  assert.match(all[1].body, /Rs 1,750/);
   assert.deepEqual((await names(doctor)).map((m) => m.template), ['follow_up']);
   assert.equal((await doctor.get(`/api/patients/${invoice.patient_id}`)).body.balance_cents, null);
 });
@@ -100,17 +100,18 @@ test('phone numbers become WhatsApp numbers, or are reported as unusable', () =>
 });
 
 test('branding and wording reach documents and messages', async () => {
-  const clinic = { name: 'Harbour Dental', timezone: 'America/New_York', currency: 'USD', phone: '555 1', address: '1 New Road', brand_color: '#7A1F5C', footer_note: 'Get well soon.', logo_url: 'data:image/png;base64,iVBORw0KGgo=' };
+  const clinic = { name: 'Harbour Dental', timezone: 'America/New_York', currency: 'PKR', phone: '555 1', address: '1 New Road', brand_color: '#7A1F5C', footer_note: 'Get well soon.', logo_url: 'data:image/png;base64,iVBORw0KGgo=' };
   assert.equal((await owner.put('/api/admin/clinic', clinic)).status, 200);
   for (const bad of [{ logo_url: 'https://evil.test/x.png' }, { logo_url: 'data:image/svg+xml;base64,AAAA' }, { brand_color: 'red;}' }]) assert.equal((await owner.put('/api/admin/clinic', { ...clinic, ...bad })).status, 400);
   const { logo_url, brand_color, footer_note, ...basics } = clinic;
   await owner.put('/api/admin/clinic', basics);
   const { appointments } = await today();
-  const done = appointments.find((a) => a.status === 'completed' && a.invoice_id && a.doctor_name.includes('Okafor'));
+  const done = appointments.find((a) => a.status === 'completed' && a.invoice_id && a.doctor_name.includes('Raza'));
   const rx = (await doctor.get(`/api/print/prescription/${done.visit_id}`)).body;
   assert.deepEqual([rx.clinic.name, rx.clinic.brand_color, rx.clinic.footer_note, rx.clinic.logo_url], ['Harbour Dental', '#7a1f5c', 'Get well soon.', logo_url], 'fields left out are kept');
   assert.match(rx.doctor.credentials, /Reg\. no\./);
   assert.ok(rx.medicines.length);
+  assert.equal(rx.clinic.urdu, true, 'offered first in Pakistan');
   assert.ok(!('notes' in rx.visit) && !('diagnosis' in rx.visit));
   const receipt = (await desk.get(`/api/print/invoice/${done.invoice_id}`)).body;
   assert.equal(receipt.invoice.status, 'paid');
@@ -119,7 +120,7 @@ test('branding and wording reach documents and messages', async () => {
 
   const { templates, country_code } = (await owner.get('/api/admin/reminders')).body;
   const texts = Object.fromEntries(templates.map((t) => [t.name, t.text]));
-  assert.equal(country_code, '1');
+  assert.equal(country_code, '92');
   assert.match((await owner.put('/api/admin/reminders', { country_code, templates: { ...texts, balance: 'Pay on {date}' } })).body.error.message, /not available/);
   assert.match((await owner.put('/api/admin/reminders', { country_code, templates: { ...texts, balance: 'Hi {nmae}' } })).body.error.message, /not a field/);
   assert.equal((await owner.put('/api/admin/reminders', { country_code: '+92', templates: { ...texts, appointment: 'Dear {patient_name}: {date}' } })).status, 200);

@@ -3,7 +3,7 @@ import { createCipher } from '../db/cipher.js';
 import { openSqlite } from '../db/client.js';
 import { migrate } from '../db/migrate.js';
 import { openPostgres } from '../db/postgres.js';
-import { seedDemo } from '../db/seed.js';
+import { DEMO_SLUG, seedDemo } from '../db/seed.js';
 import { createApp } from './app.js';
 import { createMailer } from './lib/mailer.js';
 import { HttpError } from './lib/errors.js';
@@ -29,9 +29,10 @@ export function demoGuard(db) {
 async function prepare(db, date, timezone) {
   await migrate(db);
   await db.tx(async () => {
-    const clinics = await db.all('SELECT id, is_demo, created_at FROM clinics');
+    const clinics = await db.all('SELECT id, slug, is_demo, created_at FROM clinics');
     if (clinics.some((c) => !c.is_demo)) throw new Error('This database holds a real clinic. The demo clears its database every day, so give it one of its own.');
-    if (clinics.length && clinicNow(timezone, new Date(clinics[0].created_at)).date === date) return;
+    // Also replaced when a new version brings a different demo clinic.
+    if (clinics[0]?.slug === DEMO_SLUG && clinicNow(timezone, new Date(clinics[0].created_at)).date === date) return;
     if (clinics.length) await db.exec('TRUNCATE clinics CASCADE'); // and with it every table that belongs to a clinic
     await seedDemo(db, { timezone });
   });
@@ -44,7 +45,7 @@ async function prepare(db, date, timezone) {
  * same ids everywhere, so a session made by one copy works in another. Either
  * way it starts afresh every day. Not a way to run a real clinic.
  */
-export function createDemo({ jwtSecret, dataKey, databaseUrl = null, timezone = 'UTC', cookieSecure = true, pollSeconds = null, clientIpHeader = null }) {
+export function createDemo({ jwtSecret, dataKey, databaseUrl = null, timezone = 'Asia/Karachi', cookieSecure = true, pollSeconds = null, clientIpHeader = null }) {
   let current = null;
   const copy = randomBytes(4).toString('hex'); // tells hosts' copies apart when testing
   const cipher = createCipher([dataKey]);

@@ -52,7 +52,7 @@ const server = app.listen(config.port, (error) => {
     process.exit(1);
   }
   console.log(`[startup] ClinicOS is running at http://localhost:${config.port}`);
-  if (config.seedDemo) console.log(`[startup] public booking page: http://localhost:${config.port}/book/harbour-street`);
+  if (config.seedDemo) console.log(`[startup] public booking page: http://localhost:${config.port}/book/gulberg-family`);
 });
 
 let stopping = false;

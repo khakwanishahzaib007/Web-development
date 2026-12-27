@@ -23,8 +23,9 @@ const clinicInput = z.object({
   // Kept inside the row as a data: URL, so a printed document never calls another server. SVG can carry scripts, so it is refused.
   logo_url: z.string().max(MAX_LOGO, 'That image is too large.').regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/, 'Use a PNG, JPEG or WebP image.').nullable().optional(),
 });
+export const countryCode = z.preprocess((v) => (typeof v === 'string' ? v.replace(/^[\s+0]+|\s/g, '') || null : v), z.string().regex(/^[1-9]\d{0,3}$/, 'Enter a country code, such as 92.').nullable());
 const remindersInput = z.object({
-  country_code: z.preprocess((v) => (typeof v === 'string' ? v.replace(/^[\s+0]+|\s/g, '') || null : v), z.string().regex(/^[1-9]\d{0,3}$/, 'Enter a country code, such as 92.').nullable()),
+  country_code: countryCode,
   templates: z.object(Object.fromEntries(Object.keys(TEMPLATES).map((name) => [name, z.string({ error: 'Write a message.' }).trim().min(1, 'Write a message.').max(600, 'Keep this under 600 characters.')
     .superRefine((text_, ctx) => { const problem = templateProblem(name, text_); if (problem) ctx.addIssue({ code: 'custom', message: problem }); })]))),
 });

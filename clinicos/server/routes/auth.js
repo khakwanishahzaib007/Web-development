@@ -5,14 +5,14 @@ import { HttpError } from '../lib/errors.js';
 import { loginEmail, newPassword, parse, personName, text, z } from '../lib/validate.js';
 import { changeOwnPassword, confirmEmail, readLink, redeemLink, registerClinic, requestReset, resendVerification } from '../services/accounts.js';
 import { checkCode, checkPassword, completeSignIn, confirmTwoFactor, startTwoFactor, stopTwoFactor } from '../services/signin.js';
-import { clinicBasics } from './admin.js';
+import { clinicBasics, countryCode } from './admin.js';
 
 const credentials = z.object({
   email: z.string({ error: 'Enter your email.' }).trim().min(1, 'Enter your email.').max(200),
   password: z.string({ error: 'Enter your password.' }).min(1, 'Enter your password.').max(200),
 });
 const signup = z.object({
-  clinic_name: clinicBasics.name, timezone: clinicBasics.timezone, currency: clinicBasics.currency,
+  clinic_name: clinicBasics.name, timezone: clinicBasics.timezone, currency: clinicBasics.currency, country_code: countryCode.default(null),
   slug: z.string({ error: 'Choose a booking address.' }).trim().toLowerCase().min(3, 'Use at least 3 characters.').max(60, 'Use at most 60 characters.')
     .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use letters, numbers and single hyphens.'),
   full_name: personName, email: loginEmail, password: newPassword,
