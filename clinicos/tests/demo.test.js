@@ -16,8 +16,9 @@ async function copy() {
   return { call, close: () => { server.closeAllConnections(); server.close(); } };
 }
 
-test('the shared demo behaves as one site across copies, and cannot be broken by a visitor', async () => {
+test('the shared demo behaves as one site across copies, and cannot be broken by a visitor', async (t) => {
   const [a, b] = await Promise.all([copy(), copy()]);
+  t.after(() => { a.close(); b.close(); });
   const owner = { email: 'owner@demo.clinic', password: 'demo1234' };
   const { cookie, body } = await a.call('POST', '/auth/login', { body: owner });
   assert.equal(body.public_demo, true);
@@ -33,5 +34,4 @@ test('the shared demo behaves as one site across copies, and cannot be broken by
   assert.deepEqual(refused.map((r) => r.status), [403, 403, 403, 403, 403]);
   for (let i = 0; i < 10; i++) await a.call('POST', '/auth/login', { body: { ...owner, password: 'wrong' } });
   assert.equal((await a.call('POST', '/auth/login', { body: owner })).status, 200, 'wrong guesses do not lock everyone out');
-  a.close(); b.close();
 });

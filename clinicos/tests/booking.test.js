@@ -54,6 +54,28 @@ test('overlapping slots disappear and a race for one slot has a single winner', 
   assert.equal(strays.n, 1, 'losing bookings leave no patient records behind');
 });
 
+test('a rush of bookings, walk-ins and stock changes stays consistent', async () => {
+  const date = addDays(page.today, 9);
+  const rush = await Promise.all(Array.from({ length: 15 }, (_, i) =>
+    app.client().post(`${base}/book`, { ...form, date, time: '11:00', full_name: `Rush ${i}`, phone: `55500022${10 + i}` })));
+  assert.equal(rush.filter((r) => r.status === 201).length, 1);
+  assert.equal((await app.db.get(`SELECT COUNT(*) AS n FROM patients WHERE full_name LIKE 'Rush%'`)).n, 1);
+
+  const desk = await app.desk();
+  const walkIns = await Promise.all(Array.from({ length: 25 }, (_, i) => desk.post('/api/appointments/walk-in', {
+    new_patient: { full_name: `Walk ${i}`, phone: `55500033${10 + i}` }, doctor_id: form.doctor_id, service_id: form.service_id,
+  })));
+  assert.deepEqual(walkIns.map((r) => r.status), Array(25).fill(201));
+  assert.equal(new Set(walkIns.map((r) => r.body.token)).size, 25, 'every token is different');
+  assert.equal(new Set(walkIns.map((r) => r.body.patient_mrn)).size, 25, 'and every patient number');
+
+  const item = (await desk.post('/api/inventory', { name: 'Rush item', category: 'Office', unit: 'piece', quantity: 10, reorder_level: 0 })).body;
+  const taken = await Promise.all(Array.from({ length: 25 }, () => desk.post(`/api/inventory/${item.id}/stock`, { type: 'usage', quantity: 1 })));
+  assert.equal(taken.filter((r) => r.status === 200).length, 10);
+  const owner = await app.owner();
+  assert.equal((await owner.get('/api/admin/audit/verify')).body.ok, true, 'the audit chain has no gaps or forks');
+});
+
 test('returning patients are matched by name and phone; relatives sharing a phone are not', async () => {
   const count = async () => (await app.db.get('SELECT COUNT(*) AS n FROM patients')).n;
   const before = await count();
