@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { h, replace } from '../dom.js';
 import { clinic, me } from '../state.js';
-import { busy, clearErrors, empty, field, input, notice, pill, report, select, showErrors, toast } from '../ui.js';
+import { busy, clearErrors, dataTable, empty, field, input, notice, pill, report, select, showErrors, toast } from '../ui.js';
 
 const KIND = { confirmation: 'Booking confirmation', moved: 'New time', reminder: 'Reminder', cancellation: 'Cancellation', invitation: 'Invitation', password_reset: 'Password reset', verification: 'Email confirmation', test: 'Test' };
 const STATUS = { sent: ['paid', 'Sent'], queued: ['partial', 'Waiting'], failed: ['pending', 'Failed'], skipped: ['completed', 'Not needed'] };
@@ -16,10 +16,11 @@ export async function emailTab(body) {
       : !data.confirmed ? 'Nothing goes to patients or staff until an owner confirms their own email address.'
         : data.mode === 'file' ? 'Development mode: messages are saved on the server instead of being sent.' : null;
   const log = h('div');
-  const drawLog = (messages) => replace(log, messages.length ? h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['When', 'Message', 'To', 'Status'].map((t) => h('th', { scope: 'col' }, t)))),
-    h('tbody', null, messages.map((m) => h('tr', null, h('td', { class: 'num nowrap' }, when(m.sent_at ?? m.created_at)), h('td', null, KIND[m.kind]),
-      h('td', null, m.patient_id ? h('a', { href: `/patients/${m.patient_id}` }, m.patient_name) : m.user_name, h('p', { class: 'small muted' }, m.recipient)),
-      h('td', null, pill(...STATUS[m.status]), m.last_error && m.status !== 'sent' && h('p', { class: 'small muted' }, m.status === 'queued' ? `${m.last_error}. Next try ${when(m.next_attempt_at)}.` : m.last_error))))))) : empty('No messages yet', 'Confirmations, reminders and invitations are listed here.'));
+  const drawLog = (messages) => replace(log, messages.length ? dataTable(
+    [{ label: 'When', num: true, nowrap: true, phone: 'plain' }, { label: 'Message', phone: 'title' }, { label: 'To', phone: 'wide' }, { label: 'Status', phone: 'aside' }],
+    messages.map((m) => ({ cells: [when(m.sent_at ?? m.created_at),
+      [h('strong', null, KIND[m.kind]), m.last_error && m.status !== 'sent' && h('p', { class: 'small muted' }, m.status === 'queued' ? `${m.last_error}. Next try ${when(m.next_attempt_at)}.` : m.last_error)],
+      [m.patient_id ? h('a', { href: `/patients/${m.patient_id}` }, m.patient_name) : m.user_name, h('p', { class: 'small muted' }, m.recipient)], pill(...STATUS[m.status])] }))) : empty('No messages yet', 'Confirmations, reminders and invitations are listed here.'));
   const refresh = async () => drawLog((await api.get('/admin/email')).messages);
 
   const save = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save');

@@ -58,9 +58,9 @@ export async function visitView(root, { id }) {
       if (isDirty()) await save(e.currentTarget);
       if (isDirty() || !tab) { tab?.close(); return; }
       tab.location.href = `/print/prescription/${id}`;
-    } }, icon('print'), 'Print prescription'),
+    } }, icon('print'), h('span', { class: 'label' }, 'Print prescription')),
     h('button', { class: `btn ${inConsult ? '' : 'btn-primary'}`, type: 'submit', value: 'save' }, 'Save'),
-    inConsult && h('button', { class: 'btn btn-primary', type: 'submit', value: 'complete' }, 'Save and complete visit')));
+    inConsult && h('button', { class: 'btn btn-primary', type: 'submit', value: 'complete' }, 'Save and complete')));
   form.addEventListener('input', changed);
   // Enter in a one-line field should not submit a half-written note.
   form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); });

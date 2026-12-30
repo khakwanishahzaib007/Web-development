@@ -1,8 +1,8 @@
 import { api } from '../api.js';
 import { h, replace } from '../dom.js';
-import { mrn, plural } from '../format.js';
+import { mrn, plural, shortDate } from '../format.js';
 import { clinic, me } from '../state.js';
-import { empty, field, report, select, toast } from '../ui.js';
+import { dataTable, empty, field, report, select, toast } from '../ui.js';
 
 const ACTIONS = {
   'patient.view': 'Opened patient record', 'patient.create': 'Added patient', 'patient.update': 'Edited patient',
@@ -30,6 +30,9 @@ const describe = (entry) => {
   if (entry.action === 'clinic.email' || (entry.action.endsWith('.update') && !/^(invoice|prescription)/.test(entry.action))) return `Changed ${entry.detail.split(', ').map((f) => WORDS[f] ?? f).join(', ')}`;
   return entry.detail;
 };
+
+/** A visit is known by its date. */
+const subject = (text) => (/^\d{4}-\d{2}-\d{2}$/.test(text ?? '') ? shortDate(text) : text);
 
 export async function securityTab(body) {
   const [{ require_two_factor }, { staff }] = await Promise.all([api.get('/admin/security'), api.get('/admin/staff')]);
@@ -63,10 +66,11 @@ export async function auditTab(body) {
       const page = await api.get('/admin/audit', { actor: actor.value, group: group.value, patient, before: append ? entries.at(-1).seq : undefined });
       if (mine !== request) return;
       entries = append ? [...entries, ...page.entries] : page.entries;
-      replace(list, entries.length ? h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['When', 'Who', 'What', 'Details', 'From'].map((t) => h('th', { scope: 'col' }, t)))),
-        h('tbody', null, entries.map((e) => h('tr', null, h('td', { class: 'num nowrap' }, when(e.at)), h('td', null, e.actor_name),
-          h('td', null, ACTIONS[e.action] ?? e.action, (e.patient_name || e.subject) && h('p', { class: 'small' }, e.patient_name && h('a', { href: `/patients/${e.patient_id}` }, e.patient_name), e.patient_name && e.subject ? ', ' : '', e.subject)),
-          h('td', null, describe(e)), h('td', { class: 'num small muted' }, e.ip?.replace(/^::ffff:/, '') ?? '–')))))) : empty('Nothing recorded for this filter', 'Choose another person or kind of activity.'),
+      replace(list, entries.length ? dataTable(
+        [{ label: 'When', num: true, nowrap: true, phone: 'plain' }, { label: 'Who', phone: 'plain' }, { label: 'What', phone: 'title' }, { label: 'Details', phone: 'wide' }, { label: 'From', num: true, className: 'small muted' }],
+        entries.map((e) => ({ cells: [when(e.at), e.actor_name,
+          [h('strong', null, ACTIONS[e.action] ?? e.action), (e.patient_name || e.subject) && h('p', { class: 'small' }, e.patient_name && h('a', { href: `/patients/${e.patient_id}` }, e.patient_name), e.patient_name && e.subject ? ', ' : '', subject(e.subject))],
+          describe(e), e.ip?.replace(/^::ffff:/, '') ?? '–'] }))) : empty('Nothing recorded for this filter', 'Choose another person or kind of activity.'),
       page.more && h('div', { class: 'more' }, h('button', { class: 'btn', type: 'button', onClick: () => load(true) }, 'Show older entries')));
     } catch (error) { report(error); }
   }

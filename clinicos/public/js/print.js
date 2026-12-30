@@ -51,6 +51,13 @@ function fitToPage(fit) {
   fit.style.minHeight = `${267 / scale}mm`;
 }
 
+/** On a screen narrower than the paper, shows the whole page at a smaller size. Printing ignores it. */
+function fitToScreen() {
+  const sheet = root.querySelector('.sheet');
+  sheet.style.setProperty('--preview', '1');
+  sheet.style.setProperty('--preview', String(Math.min(1, (innerWidth - 24) / sheet.offsetWidth)));
+}
+
 async function draw() {
   const build = { prescription, invoice: receipt }[kind];
   if (!build) throw Object.assign(new Error('There is no document at this address.'), { status: 404 });
@@ -65,6 +72,8 @@ async function draw() {
   replace(root, h('div', { class: 'tools' }, button, h('button', { class: 'btn', type: 'button', onClick: () => window.close() }, 'Close')), h('div', { class: 'stage' }, h('main', { class: 'sheet' }, fit)));
   await Promise.all([document.fonts.ready, ...[...fit.querySelectorAll('img')].map((img) => img.decode().catch(() => img.remove()))]);
   fitToPage(fit);
+  fitToScreen();
+  addEventListener('resize', fitToScreen);
   document.documentElement.dataset.ready = 'true';
   button.focus();
 }

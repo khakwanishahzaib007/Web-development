@@ -27,6 +27,9 @@ const NAV = [
   { path: '/analytics', label: 'Performance', icon: 'analytics', key: 'a', permission: 'analytics:read' },
   { path: '/settings', label: 'Settings', icon: 'settings', key: 's', permission: 'clinic:manage' },
 ];
+/** A phone has room for this many at the foot of the screen. The rest open from its menu. */
+const TABS = 4;
+const phone = matchMedia('(max-width: 680px)');
 const guarded = (permission, view) => Object.assign(view, { permission });
 route('/today', guarded('queue:read', todayView));
 route('/patients', guarded('patients:read', patientsView));
@@ -125,24 +128,33 @@ function drawShell() {
     try { await api.post('/auth/verify-email/resend'); toast(`Sent to ${me().email}.`); } catch (error) { report(error); }
   }) }, 'Send it again');
   const banner = unconfirmed && h('div', { class: 'banner', role: 'status' }, h('p', null, h('strong', null, 'Confirm your email. '), `Open the link we sent to ${me().email}. Until then, your clinic cannot email patients or staff.`), resend);
-  const demo = state.session.public_demo && h('div', { class: 'banner' }, h('p', null, h('strong', null, 'Shared demo. '), 'Anyone can see what you enter, and it is cleared often. Do not use real patient details.'));
+  const demo = state.session.public_demo && h('div', { class: 'banner' }, h('p', null, h('strong', null, 'Shared demo. '), 'Anyone can see what you enter. Do not use real patient details.'));
+  const nav = NAV.filter((n) => can(n.permission));
+  const accountMenu = () => [
+    ...(phone.matches ? [...nav.slice(TABS).map((n) => ({ label: n.label, onSelect: () => go(n.path) })), { label: 'Copy booking link', onSelect: copyBookingLink }] : [{ label: 'Keyboard shortcuts', onSelect: showShortcuts }]),
+    { label: 'Switch light or dark', onSelect: toggleTheme }, { label: 'Change password', onSelect: changePassword },
+    { label: me().two_factor ? 'Turn off two-factor sign-in' : 'Set up two-factor sign-in', onSelect: () => openTwoFactor(me().two_factor, () => dispatchEvent(new Event('session-changed'))) },
+    { label: 'Lock screen', onSelect: () => lockNow() }, { label: 'Sign out', onSelect: signOut }];
   const role = { owner: 'Owner', doctor: me().specialty, receptionist: 'Reception' }[me().role];
   replace(app, h('a', { class: 'skip', href: '#main', onClick: (e) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
     h('aside', { class: 'sidebar' },
       h('div', { class: 'brand' }, h('span', { class: 'ticket', data: { status: 'in_consultation' }, 'aria-hidden': 'true' }, icon('plus')), h('span', { class: 'label' }, clinic().name)),
-      h('nav', { 'aria-label': 'Main' }, NAV.filter((n) => can(n.permission)).map((n) => h('a', { href: n.path, title: n.label, data: { nav: n.path } }, icon(n.icon), h('span', { class: 'label' }, n.label)))),
+      h('nav', { 'aria-label': 'Main' }, nav.map((n, i) => h('a', { href: n.path, title: n.label, class: i < TABS ? null : 'in-menu', data: { nav: n.path } }, icon(n.icon), h('span', { class: 'label' }, n.label)))),
       h('div', { class: 'side-foot' },
         h('button', { type: 'button', title: 'Copy booking link', onClick: copyBookingLink }, icon('link'), h('span', { class: 'label' }, 'Copy booking link')),
         h('button', { type: 'button', class: 'collapse', title: 'Collapse sidebar (shortcut: [)', onClick: toggleSidebar }, icon('sidebar'), h('span', { class: 'label' }, 'Collapse sidebar')),
-        h('button', { type: 'button', class: 'account', title: me().full_name, 'aria-haspopup': 'menu', onClick: (e) => openMenu(e.currentTarget, [
-          { label: 'Keyboard shortcuts', onSelect: showShortcuts }, { label: 'Switch light or dark', onSelect: toggleTheme }, { label: 'Change password', onSelect: changePassword },
-          { label: me().two_factor ? 'Turn off two-factor sign-in' : 'Set up two-factor sign-in', onSelect: () => openTwoFactor(me().two_factor, () => dispatchEvent(new Event('session-changed'))) },
-          { label: 'Lock screen', onSelect: lockNow }, { label: 'Sign out', onSelect: signOut }]) },
+        h('button', { type: 'button', class: 'account', title: me().full_name, 'aria-haspopup': 'menu', onClick: (e) => openMenu(e.currentTarget, accountMenu()) },
         h('span', { class: 'avatar', 'aria-hidden': 'true' }, me().full_name.replace(/^Dr\. /, '').split(' ').map((p) => p[0]).slice(0, 2).join('')),
-        h('span', { class: 'label' }, h('strong', null, me().full_name), h('span', { class: 'small muted' }, role))))), h('div', { class: 'content' }, banner, demo, h('div', { data: { plan: '' } }, planBanner()), main));
+        h('span', { class: 'label' }, h('strong', null, me().full_name), h('span', { class: 'small muted' }, role)), h('span', { class: 'menu-label' }, 'Menu')))), h('div', { class: 'content' }, banner, demo, h('div', { data: { plan: '' } }, planBanner()), main));
 }
 
 /* ---------- navigation ---------- */
+let slow;
+function loaded() {
+  clearTimeout(slow);
+  app.classList.remove('is-loading');
+  main?.removeAttribute('aria-busy');
+}
 async function render() {
   if (state.session?.setup_required) return;
   if (!state.session) { showLogin(); return; }
@@ -155,6 +167,11 @@ async function render() {
     const on = location.pathname === link.dataset.nav || location.pathname.startsWith(`${link.dataset.nav}/`);
     if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
+  // On a phone, pages kept in the menu light up the menu instead.
+  app.querySelector('.account').classList.toggle('is-here', Boolean(app.querySelector('.in-menu[aria-current]')));
+  // Only a wait long enough to notice is worth showing.
+  clearTimeout(slow);
+  slow = setTimeout(() => { app.classList.add('is-loading'); main.setAttribute('aria-busy', 'true'); }, 250);
   // Each screen draws into its own element, so a slow one cannot overwrite the next.
   const root = h('div', { class: 'view' });
   try {
@@ -170,6 +187,7 @@ async function render() {
       replace(root, h('div', { class: 'panel' }, empty(error.message, 'Anything you entered before is kept, and comes back with the plan.', h('p', null, planAdvice()))));
     } else replace(root, h('div', { class: 'panel' }, empty(error.status === 404 ? 'This page does not exist' : 'This page could not be opened', error.status === undefined ? 'Something went wrong. Reload the page and try again.' : error.message, h('a', { class: 'btn', href: '/today' }, 'Go to Today'))));
   }
+  loaded();
   main.replaceChildren(root);
   scrollTo(0, 0);
   // Focus and scroll positions only take once the screen is on the page.
@@ -182,6 +200,7 @@ function showLogin() {
   screen?.destroy?.();
   screen = null;
   navigation += 1;
+  loaded();
   state.session = null;
   delete app.dataset.sidebar;
   document.querySelectorAll('dialog').forEach((d) => d.close());

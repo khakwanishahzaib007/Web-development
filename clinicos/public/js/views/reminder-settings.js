@@ -7,7 +7,10 @@ export async function remindersTab(body) {
   const save = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save reminders');
   const boxes = data.templates.map((t) => {
     const box = textarea(`templates.${t.name}`, { value: t.text, rows: 3, maxlength: 600 });
-    const reset = h('button', { class: 'btn btn-quiet text-btn', type: 'button', onClick: () => { box.value = t.standard; box.focus(); } }, 'Use our wording');
+    const reset = h('button', { class: 'btn btn-quiet text-btn', type: 'button', onClick: () => { box.value = t.standard; offer(); box.focus(); } }, 'Use our wording');
+    const offer = () => { reset.hidden = box.value === t.standard; };
+    box.addEventListener('input', offer);
+    offer();
     return { name: t.name, box, el: h('div', { class: 'template' }, field(t.label, box), reset) };
   });
   const form = h('form', { class: 'panel pad stack narrow-form', novalidate: true, onSubmit: (event) => {

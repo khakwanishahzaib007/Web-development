@@ -1,11 +1,10 @@
 import { ApiError } from '../api.js';
 import { h } from '../dom.js';
-import { fromCents, toCents } from '../format.js';
+import { DAYS, fromCents, toCents } from '../format.js';
 import { currencies, timezones } from '../locale.js';
 import { field, input, openForm, select, toast } from '../ui.js';
 
 /** Fields used both by Settings and by the guided set-up. Each returns its element and `read`, the values to send. */
-export const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
 export const check = (name, label, checked, props = {}) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name, checked, ...props }), h('span', null, label));
 
 /** What someone who sees patients needs: specialty, credentials and working hours. */

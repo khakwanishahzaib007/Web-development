@@ -9,9 +9,23 @@ export const uid = (prefix) => `${prefix}-${++nextId}`;
 export function field(label, control, { optional = false, hint, span = false } = {}) {
   control.id ||= uid('f');
   const error = h('p', { class: 'field-error', id: `${control.id}-error`, hidden: true });
+  const box = control.type === 'password' ? withShow(control) : control;
   return h('div', { class: `field${span ? ' span-2' : ''}` },
     h('label', { for: control.id }, label, optional && h('span', { class: 'optional' }, ' (optional)')),
-    control, hint && h('p', { class: 'small muted' }, hint), error);
+    box, hint && h('p', { class: 'small muted' }, hint), error);
+}
+/** Lets someone check what they typed. Hidden again on submit, so browsers still treat it as a password. */
+function withShow(control) {
+  const show = (on) => {
+    control.type = on ? 'text' : 'password';
+    button.textContent = on ? 'Hide' : 'Show';
+    button.setAttribute('aria-label', on ? 'Hide password' : 'Show password');
+  };
+  const button = h('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Show password', onClick: () => {
+    show(control.type === 'password');
+    control.form?.addEventListener('submit', () => show(false), { once: true, capture: true });
+  } }, 'Show');
+  return h('div', { class: 'password' }, control, button);
 }
 export const input = (name, props = {}) => h('input', { class: 'input', type: 'text', name, autocomplete: 'off', ...props });
 export const textarea = (name, props = {}) => h('textarea', { class: 'input', name, ...props });
@@ -140,6 +154,24 @@ export function segmented(label, options, value, onChange) {
 }
 export const pill = (status, text) => h('span', { class: 'pill', data: { status } }, text);
 export const empty = (title, text, action) => h('div', { class: 'empty' }, h('p', { class: 'empty-title' }, title), text && h('p', { class: 'muted' }, text), action);
+
+/**
+ * A table that turns into a list on a phone, where columns do not fit.
+ * Columns: { label, right, num, quiet, phone }. `quiet` keeps the heading for screen readers only.
+ * `phone` says where a cell goes there: 'title' and 'aside' share the first line, 'wide' has a line
+ * to itself, 'plain' drops the label, 'skip' drops the cell. Otherwise it is shown after its label.
+ * Rows: { cells, open, ... }, with `open` the page a click leads to. A column or cell may be false.
+ */
+export function dataTable(columns, rows, className = '') {
+  const shown = columns.map((column, i) => [column, i]).filter(([column]) => column);
+  const looks = (c) => [c.num && 'num', c.right && 'right', c.nowrap && 'nowrap', c.className].filter(Boolean).join(' ') || null;
+  const cell = (c, content) => h('td', { role: 'cell', class: looks(c), data: { label: c.label, ...(c.phone && { phone: c.phone }), ...([null, undefined, false, '', '–'].includes(content) && { empty: '' }) } }, content);
+  // The roles are spelled out because browsers forget them once the phone layout changes `display`.
+  return h('div', { class: 'table-wrap' }, h('table', { class: `data ${className}`, role: 'table' },
+    h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, shown.map(([c]) => h('th', { scope: 'col', role: 'columnheader', class: c.right ? 'right' : null }, c.quiet ? h('span', { class: 'sr-only' }, c.label) : c.label)))),
+    h('tbody', { role: 'rowgroup' }, rows.map(({ cells, open, ...props }) => h('tr', { role: 'row', ...props, ...(open && { class: 'row-link', onClick: (event) => { if (!event.target.closest('a, button')) go(open); } }) },
+      shown.map(([c, i]) => cell(c, cells[i])))))));
+}
 
 /** A link to a printable document, in its own tab. */
 export const printLink = (document_, id, label) => h('a', { class: 'btn', href: `/print/${document_}/${id}`, target: '_blank', rel: 'noopener' }, icon('print'), label);

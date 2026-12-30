@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClinicOS: queue, records and billing for small clinics</title>
+  <meta name="description" content="Tokens and appointments, patient records, printed prescriptions, bills in rupees and WhatsApp reminders for small clinics in Pakistan. Free for 14 days.">
+  <link rel="canonical" href="{{app_url}}/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ClinicOS">
+  <meta property="og:title" content="Run your clinic from token to receipt">
+  <meta property="og:description" content="Queue, patient records, prescriptions and billing for small clinics in Pakistan. Free for 14 days.">
+  <meta property="og:url" content="{{app_url}}/">
+  <meta property="og:image" content="{{app_url}}/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="ClinicOS. Run your clinic from token to receipt.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/atkinson-next-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/home.css">
+</head>
+<body class="home">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="home-head wrap">
+    <a class="brand" href="/"><span class="ticket" data-status="in_consultation" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>ClinicOS</a>
+    <nav aria-label="Account"><a class="btn btn-quiet" href="/today">Sign in</a><a class="btn head-start" href="/signup">Start free trial</a></nav>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="hero">
+      <div class="hero-text">
+        <h1>Run your clinic from token to receipt</h1>
+        <p class="lead">ClinicOS keeps your queue, patient records, prescriptions and bills together. It is made for small clinics in Pakistan, and works on the phones and computers you already have.</p>
+        <p class="hero-actions"><a class="btn btn-start" href="/signup">Start free trial</a><!--demo--><a class="btn btn-look" href="{{demo_url}}">Try the demo clinic</a><!--/demo--></p>
+        <p>Free for 14 days. No card needed.</p>
+      </div>
+      <div class="panel hero-queue" role="img" aria-label="The queue in ClinicOS. One patient is in consultation, two are in the waiting room with their token number and waiting time, and one is still to arrive.">
+        <p class="panel-title shot-title">Queue</p>
+        <div class="queue-list">
+          <p class="group-title">In consultation <span class="muted">1</span></p>
+          <div class="queue-row"><span class="ticket" data-status="in_consultation">4</span><div><div class="flagged"><strong>Imran Butt</strong><span class="wait" data-level="with">12 min in</span></div><p class="small muted">Follow-up visit with Dr. Ahmed Raza</p></div><div class="queue-act"><span class="btn">Complete</span></div></div>
+          <p class="group-title">Waiting room <span class="muted">2</span></p>
+          <div class="queue-row"><span class="ticket" data-status="checked_in">5</span><div><div class="flagged"><strong>Zubaida Begum</strong><span class="wait" data-level="long">34 min wait</span></div><p class="small muted">General consultation with Dr. Ahmed Raza</p><p class="small allergy"><svg class="icon" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>Allergic to Sulfa drugs, Codeine</p></div><div class="queue-act"><span class="btn btn-primary">Start consultation</span></div></div>
+          <div class="queue-row"><span class="ticket" data-status="checked_in">6</span><div><div class="flagged"><strong>Bilal Hussain</strong><span class="wait" data-level="medium">16 min wait</span></div><p class="small muted">Composite filling with Dr. Sana Malik</p></div><div class="queue-act"><span class="btn btn-primary">Start consultation</span></div></div>
+          <p class="group-title">Still to arrive <span class="muted">1</span></p>
+          <div class="queue-row"><span class="ticket" data-status="scheduled">5:45</span><div><strong>Fatima Noor</strong><p class="small muted">General consultation with Dr. Ahmed Raza, booked online</p><p class="small allergy"><svg class="icon" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>Allergic to Latex</p></div><div class="queue-act"><span class="btn">Check in</span></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap" aria-labelledby="visit">
+      <div class="section-intro">
+        <h2 id="visit">One visit, start to finish</h2>
+        <p class="lead">Fatima Noor has the 5:45 pm appointment. This is what ClinicOS does with it. The clinic and its patients are made up.</p>
+      </div>
+      <ol class="visit-steps">
+        <li>
+          <span class="ticket" data-status="scheduled" aria-hidden="true">5:45</span>
+          <div><h3>She books</h3><p>Patients choose a doctor and a free time on your clinic’s own booking page, at any hour and without an account. Your staff can book them too, or check in a walk-in on the spot.</p></div>
+          <div class="panel shot" role="img" aria-label="A booking page with free times for Dr. Ahmed Raza. 5:45 pm is chosen.">
+            <p class="shot-address">{{host}}/book/your-clinic</p>
+            <p class="shot-line"><strong>Dr. Ahmed Raza</strong><span class="muted">General practice</span></p>
+            <div class="shot-slots"><span>5:00 pm</span><span>5:15 pm</span><span class="is-picked">5:45 pm</span><span>6:00 pm</span><span>6:15 pm</span><span>6:45 pm</span></div>
+          </div>
+        </li>
+        <li>
+          <span class="ticket" data-status="checked_in" aria-hidden="true">7</span>
+          <div><h3>She waits</h3><p>On arrival she gets a token number. Reception and doctors all see the same queue, with how long each person has waited and what they are allergic to.</p></div>
+          <div class="shot-tokens" role="img" aria-label="Three tokens in the waiting room. Token 5 has waited 34 minutes, token 6 has waited 16 minutes and token 7 has waited 3 minutes.">
+            <div><span class="ticket" data-status="checked_in">5</span><span class="wait" data-level="long">34 min wait</span></div>
+            <div><span class="ticket" data-status="checked_in">6</span><span class="wait" data-level="medium">16 min wait</span></div>
+            <div><span class="ticket" data-status="checked_in">7</span><span class="wait">3 min wait</span></div>
+          </div>
+        </li>
+        <li>
+          <span class="ticket" data-status="in_consultation" aria-hidden="true">7</span>
+          <div><h3>She sees the doctor</h3><p>Her earlier visits and allergies sit beside the notes. The prescription is typed once, then printed or saved as a PDF with your clinic’s name and logo on it.</p></div>
+          <div class="paper" role="img" aria-label="A printed prescription for Fatima Noor from Gulberg Family Clinic, listing two medicines and how to take them.">
+            <p class="paper-head"><strong>Gulberg Family Clinic</strong><span>12 Main Boulevard, Gulberg, Lahore</span></p>
+            <p class="shot-line"><strong>Fatima Noor</strong><span>P-1005, 35 years</span></p>
+            <p class="paper-allergy">Allergic to Latex</p>
+            <dl><dt>Paracetamol 500 mg</dt><dd>1 tablet every 6 hours if needed, for 3 days</dd><dt>Saline nasal spray</dt><dd>Twice daily in each nostril, for 5 days</dd></dl>
+            <p class="paper-sign">Dr. Ahmed Raza</p>
+          </div>
+        </li>
+        <li>
+          <span class="ticket" aria-hidden="true">7</span>
+          <div><h3>She pays</h3><p>The bill is filled in from the visit, in rupees. Take cash, card or bank transfer, all at once or in parts, and print the receipt. The day’s takings are added up for you.</p></div>
+          <div class="panel shot" role="img" aria-label="An invoice for 2,000 rupees. 1,500 rupees is paid in cash and 500 rupees is still due.">
+            <p class="shot-line"><strong>INV-0038</strong><span class="pill" data-status="partial">Partial</span></p>
+            <dl class="shot-sums"><div><dt>General consultation</dt><dd>Rs 2,000</dd></div><div><dt>Paid in cash</dt><dd>Rs 1,500</dd></div><div class="is-total"><dt>Balance due</dt><dd>Rs 500</dd></div></dl>
+          </div>
+        </li>
+        <li>
+          <span class="ticket" data-status="scheduled" aria-hidden="true">10:30</span>
+          <div><h3>She comes back</h3><p>For a next appointment, a follow-up or an unpaid balance, the WhatsApp message is already written. Your staff check it and send it from the clinic’s own number.</p></div>
+          <div class="panel shot" role="img" aria-label="A reminder for Fatima Noor, ready to send through WhatsApp.">
+            <p class="shot-message">Hello Fatima Noor, a reminder of your appointment with Dr. Ahmed Raza at Gulberg Family Clinic on Tuesday at 10:30 AM. Reply here if you need to change it.</p>
+            <p><span class="btn btn-primary"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-4 4v-4H4zM8 9h8M8 12h5"/></svg>Send via WhatsApp</span></p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section class="band" aria-labelledby="owner">
+      <div class="wrap owner">
+        <div>
+          <h2 id="owner">And for you, the owner</h2>
+          <dl class="shot-stats" role="img" aria-label="Example figures for one day: revenue, patients, no-show rate and average wait.">
+            <div><dt>Revenue</dt><dd>Rs 24,500</dd></div><div><dt>Patients</dt><dd>18</dd></div><div><dt>No-show rate</dt><dd>6%</dd></div><div><dt>Average wait</dt><dd>14 min</dd></div>
+          </dl>
+          <p class="small muted">Example figures for one day.</p>
+        </div>
+        <dl class="owner-list">
+          <div><dt>What came in</dt><dd>Takings, what is still owed, no-shows, waiting times and how busy each doctor was, for any day.</dd></div>
+          <div><dt>What is running out</dt><dd>Medicines and supplies, with a warning when stock is low or close to its expiry date.</dd></div>
+          <div><dt>Who sees what</dt><dd>Reception can run the desk without seeing diagnoses or consultation notes. A log shows who opened or changed a record.</dd></div>
+          <div><dt>Your name on it</dt><dd>Your logo and colour on prescriptions and receipts.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="wrap" aria-labelledby="questions">
+      <h2 id="questions">Before you start</h2>
+      <dl class="questions">
+        <div><dt>Do I have to install anything?</dt><dd>No. ClinicOS opens in the browser on a phone, tablet or computer. It does need an internet connection.</dd></div>
+        <div><dt>What is in the free trial?</dt><dd>Everything on this page for 14 days, with up to 2 doctors and 500 patients.</dd></div>
+        <div><dt>What happens after 14 days?</dt><dd>You are not charged. Your records stay open to read. New patients and online booking stop until you choose a plan.</dd></div>
+        <div><dt>Does it send WhatsApp messages by itself?</dt><dd>No. It writes the message and opens WhatsApp, and your staff press send. Nothing goes to a patient unchecked.</dd></div>
+        <div><dt>Can other clinics see my patients?</dt><dd>No. Each clinic’s records are kept apart. Diagnoses, notes, prescriptions and allergies are also encrypted where they are stored.</dd></div>
+        <div><dt>Can I take my records with me?</dt><dd>You can download patients, appointments and invoices as files that open in Excel, even after the trial. Consultation notes cannot be downloaded in one go yet.</dd></div>
+      </dl>
+    </section>
+
+    <section class="closing" aria-labelledby="closing">
+      <h2 id="closing">Give tomorrow’s first patient token 1</h2>
+      <p class="lead">Register your clinic, then a short guide helps you add a doctor, a service and your booking link.</p>
+      <p><a class="btn btn-start" href="/signup">Start free trial</a></p>
+    </section>
+  </main>
+
+  <footer class="home-foot wrap">
+    <p><strong>ClinicOS</strong> <span class="muted">Clinic software for Pakistan</span></p>
+    <nav aria-label="Footer"><a href="/today">Sign in</a><a href="/signup">Register your clinic</a><!--demo--><a href="{{demo_url}}">Demo clinic</a><!--/demo--></nav>
+  </footer>
+</body>
+</html>

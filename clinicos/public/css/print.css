@@ -39,6 +39,7 @@
 .signature { width: 70mm; margin: 0 0 8mm auto; padding-top: 2mm; border-top: .3mm solid #13211d; }
 .footnote { padding-top: 3mm; border-top: .2mm solid #d6deda; text-align: center; font-size: 9pt; color: #4d5c57; white-space: pre-line; }
 .problem { max-width: 480px; margin: 15vh auto; padding: var(--s5); text-align: center; display: grid; gap: var(--s4); justify-items: center; }
+@media screen { .sheet { zoom: var(--preview, 1); } }
 @media print {
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   html, body { background: #fff; }

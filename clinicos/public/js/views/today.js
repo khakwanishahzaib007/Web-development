@@ -6,7 +6,7 @@ import { dayCalendar } from '../components/day-calendar.js';
 import { openInvoiceForm } from '../components/invoice-form.js';
 import { openReminder, reminderBadge } from '../components/reminder.js';
 import { h, icon, replace } from '../dom.js';
-import { addDays, clock, instantClock, longDate, minutes, STATUS } from '../format.js';
+import { addDays, clock, dayDate, instantClock, longDate, minutes, STATUS } from '../format.js';
 import { go } from '../router.js';
 import { can, clinic, live, me, state } from '../state.js';
 import { busy, confirm, empty, openMenu, pill, report, segmented, toast } from '../ui.js';
@@ -98,7 +98,7 @@ export async function todayView(root) {
     return h('a', { class: 'btn', href: `/patients/${a.patient_id}`, data: { row: a.id } }, 'View patient');
   }
   function moreActions(a) {
-    const items = [{ label: 'Open patient record', onSelect: () => go(`/patients/${a.patient_id}`) }];
+    const items = [{ label: 'Open patient record', onSelect: () => go(`/patients/${a.patient_id}`) }, { label: 'Send reminder', onSelect: () => remind(a) }];
     if (a.status === 'scheduled' || (a.status === 'no_show' && a.source !== 'walk_in')) {
       items.push({ label: a.status === 'no_show' ? 'Book another time' : 'Move appointment', onSelect: () => openMove(a.id, a.appt_date, { onDone: (moved) => showDay(moved.appt_date) }).catch(report) });
     }
@@ -131,13 +131,14 @@ export async function todayView(root) {
   function row(a) {
     return h('li', { class: 'queue-row', data: { status: a.status } },
       h('span', { class: 'ticket', data: { status: a.status } }, a.token ? h('span', null, h('span', { class: 'sr-only' }, 'Token '), a.token) : a.status === 'scheduled' ? clock(a.start_time).replace(/\s?[AP]M/i, '') : '–'),
-      h('div', { class: 'queue-who' }, h('a', { class: 'name', href: `/patients/${a.patient_id}` }, a.patient_name),
-        h('p', { class: 'small muted' }, `${a.service_name} with ${a.doctor_name}`, a.source === 'walk_in' ? ', walk-in' : a.source === 'online' ? ', booked online' : ''),
+      h('div', { class: 'queue-who' }, h('div', { class: 'flagged' }, h('a', { class: 'name', href: `/patients/${a.patient_id}` }, a.patient_name), timing(a)),
+        h('p', { class: 'small muted' }, who === 'all' && doctors.length > 1 ? `${a.service_name} with ${a.doctor_name}` : a.service_name, a.source === 'walk_in' ? ', walk-in' : a.source === 'online' ? ', booked online' : ''),
         a.patient_allergies.length > 0 && h('p', { class: 'small allergy' }, icon('alert'), `Allergic to ${a.patient_allergies.join(', ')}`),
         a.reminded_at && h('p', { title: `At ${instantClock(a.reminded_at, clinic().timezone)}` }, reminderBadge())),
-      h('div', { class: 'queue-time' }, timing(a)),
-      h('div', { class: 'queue-act' }, primaryAction(a),
-        h('button', { class: 'btn btn-quiet btn-icon', type: 'button', title: 'Send reminder', 'aria-label': `Send reminder to ${a.patient_name}`, onClick: () => remind(a) }, icon('message')),
+      h('div', { class: 'queue-act' },
+        // Only while there is a visit to remind about. For anyone else it stays in the menu.
+        ['scheduled', 'no_show'].includes(a.status) && h('button', { class: 'btn btn-quiet btn-icon', type: 'button', title: 'Send reminder', 'aria-label': `Send reminder to ${a.patient_name}`, onClick: () => remind(a) }, icon('message')),
+        primaryAction(a),
         h('button', { class: 'btn btn-quiet btn-icon', type: 'button', 'aria-label': `More for ${a.patient_name}`, 'aria-haspopup': 'menu', onClick: (e) => openMenu(e.currentTarget, moreActions(a)) }, icon('more'))));
   }
 
@@ -158,7 +159,7 @@ export async function todayView(root) {
     if (focused) list.querySelector(`[data-row="${focused}"]`)?.focus();
 
     const isToday = calendarDate === day.today;
-    dateLabel.textContent = longDate(calendarDate);
+    dateLabel.textContent = dayDate(calendarDate);
     backToToday.hidden = isToday;
     const top = calendar.scrollTop;
     replace(calendar, dayCalendar({

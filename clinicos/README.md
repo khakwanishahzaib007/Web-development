@@ -94,6 +94,8 @@ tests/     workflow, tenant isolation, roles, booking races, money
 
 **Signing up** creates the clinic, its settings, its trial and the owner in one transaction, then opens a four-step guide at `/welcome`: clinic profile, first doctor, first service, booking link. Any step can be skipped. Progress stays on Today until the owner finishes or hides it.
 
+**The front page** at `/` tells new clinics what ClinicOS does and leads to `/signup`. It is `server/home.html`, styled by `public/css/home.css`. Anyone signed in goes straight to the queue, and with `SIGNUPS_OPEN=false` the page gives way to sign-in. Set `DEMO_URL` to add links to a demo clinic. The picture shown when the address is shared is `public/social.png`.
+
 **Accounts.** Clinics register at `/signup`; turn that off with `SIGNUPS_OPEN=false`. One email belongs to one clinic. Inviting someone or resetting a password creates a one-time link, which is emailed when email is set up and can always be copied. Links last 7 days (one hour when someone asks for their own reset), only their hash is stored, and a new one replaces the last. A new password, a reset or deactivation ends that person's existing sessions. People and services are deactivated or retired, never deleted, so history stays intact. Someone with open appointments cannot be deactivated, and a clinic always keeps one owner who can sign in.
 
 If an owner is locked out and no other owner can help, whoever runs the server can create a link:
@@ -200,7 +202,15 @@ SQLite is the default and suits one server with a disk. Set `DATABASE_URL` to us
 - **Live screens:** with more than one server, set `LIVE_POLL_SECONDS` (4 works well). Screens then ask for changes instead of waiting for a server that may not know about them.
 - **Rate limits** are counted by each server separately, so several servers allow proportionally more attempts. The pause after eight failed sign-ins is shared.
 - **Existing data is not copied** from a SQLite file. There is no import yet.
-- **Reminders** need a server that stays on. A host that only runs code during requests, such as Vercel, would need a scheduled job, which is not built.
+- **Email and reminders** need a server that stays on. See below.
+
+## A real installation on Vercel
+
+`api/live.js` runs the real app on Vercel, apart from the demo in `api/index.js`. Set `NODE_ENV=production`, `DATABASE_URL`, `DATA_KEY`, `JWT_SECRET`, `TRUST_PROXY=1`, `APP_URL`, `ALLOWED_ORIGIN` and `LIVE_POLL_SECONDS=10`. It refuses to start without a database.
+
+- **Email is off.** Invitations and password resets are links to copy, and no reminders go out by email.
+- **Backups are the database provider's.** ClinicOS makes none here.
+- `scripts/activate-plan.js` needs the same variables, so run it as a step of a deployment's build, or from a machine that has them.
 
 ## Before real patients
 

@@ -3,10 +3,11 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
-import { allow, createAuth } from './auth.js';
+import { allow, createAuth, hasSession } from './auth.js';
 import { createBilling } from './billing.js';
 import { createEvents } from './lib/events.js';
 import { demoGuard } from './demo.js';
+import { homePage } from './home.js';
 import { HttpError } from './lib/errors.js';
 import { adminRoutes } from './routes/admin.js';
 import { analyticsRoutes } from './routes/analytics.js';
@@ -129,6 +130,14 @@ export function createApp({ db, config, mailer }) {
   app.use('/api', api);
 
   app.use(express.static(PUBLIC, { index: false }));
+  // Where clinics can register, visitors first see what ClinicOS is. Everywhere else "/" opens the sign-in page.
+  if (config.signupsOpen) {
+    const home = homePage({ appUrl: mailer.appUrl, demoUrl: config.demoUrl });
+    app.get('/', (req, res) => {
+      res.set({ 'Cache-Control': 'private, no-cache', Vary: 'Cookie' });
+      if (hasSession(req)) res.redirect('/today'); else res.type('html').send(home);
+    });
+  }
   app.get('/book/:slug', (_req, res) => res.sendFile('book.html', { root: PUBLIC }));
   app.get('/print/:document/:id', (_req, res) => res.sendFile('print.html', { root: PUBLIC }));
   app.get('/appointment', (_req, res) => res.sendFile('appointment.html', { root: PUBLIC }));

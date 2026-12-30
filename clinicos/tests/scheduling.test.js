@@ -120,6 +120,7 @@ test('another clinic can neither move appointments nor see time off', async () =
   const off = (await desk.post('/api/time-off', { doctor_id: raza.id, start_date: addDays(today, 26), end_date: addDays(today, 26) })).body;
   assert.equal((await outsider.post(`/api/appointments/${a.id}/move`, { doctor_id: rival.doctorId, date: addDays(today, 25), time: '11:00' })).status, 404);
   assert.equal((await outsider.post(`/api/time-off/${off.id}/remove`)).status, 404);
-  assert.equal((await outsider.post('/api/time-off', { doctor_id: raza.id, start_date: today, end_date: today })).status, 404);
+  const later = addDays(today, 27); // not today: this clinic's day has already ended where the other one is, for part of every evening
+  assert.equal((await outsider.post('/api/time-off', { doctor_id: raza.id, start_date: later, end_date: later })).status, 404);
   assert.deepEqual((await outsider.get('/api/time-off')).body.time_off, []);
 });

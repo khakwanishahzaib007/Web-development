@@ -33,8 +33,7 @@ export async function openWalkIn(preset) {
   const { doctor, service } = doctorAndService(await loadDirectory());
   openForm({
     title: 'Walk-in check-in', submit: 'Check in',
-    body: h('div', { class: 'stack' }, picker.el, h('div', { class: 'form-grid' }, field('Doctor', doctor), field('Service', service),
-      field('Reason for visit', input('reason', { maxlength: 300 }), { optional: true, span: true }))),
+    body: h('div', { class: 'stack' }, picker.el, field('Doctor', doctor), field('Service', service), field('Reason for visit', input('reason', { maxlength: 300 }), { optional: true })),
     async onSubmit(form) {
       const created = await api.post('/appointments/walk-in', { ...picker.values(), doctor_id: doctor.value, service_id: service.value, reason: form.elements.reason.value });
       toast(`${created.patient_name} is checked in with token ${created.token}.`);

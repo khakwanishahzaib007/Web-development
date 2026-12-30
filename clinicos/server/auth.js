@@ -79,6 +79,9 @@ export function createAuth({ db, config }) {
   };
 }
 
+/** Whether the browser carries a session at all. Not proof of one: for choosing a page, never for showing data. */
+export const hasSession = (req) => Boolean(parseCookie(req.headers.cookie ?? '')[COOKIE]);
+
 export const needsSetup = (user, clinic) => Boolean(clinic.require_two_factor && !user.two_factor);
 
 export const allow = (permission) => (req, _res, next) => {

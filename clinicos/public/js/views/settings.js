@@ -1,10 +1,10 @@
 import { api, ApiError } from '../api.js';
 import { forgetDirectory } from '../components/appointment-forms.js';
-import { check, DAYS, practiceFields, profileFields, serviceFields, showLink } from '../components/setup-fields.js';
+import { check, practiceFields, profileFields, serviceFields, showLink } from '../components/setup-fields.js';
 import { h, icon, replace } from '../dom.js';
-import { clock, money } from '../format.js';
+import { clock, money, weekDays } from '../format.js';
 import { me } from '../state.js';
-import { busy, clearErrors, confirm, empty, field, input, notice, openForm, openMenu, pill, report, select, showErrors, textarea, toast } from '../ui.js';
+import { busy, clearErrors, confirm, dataTable, empty, field, input, notice, openForm, openMenu, pill, report, select, showErrors, textarea, toast } from '../ui.js';
 import { emailTab } from './email-settings.js';
 import { remindersTab } from './reminder-settings.js';
 import { exportTab } from './export.js';
@@ -19,7 +19,6 @@ const ROLE_HINT = {
   owner: 'Full access, including billing, performance and these settings.',
 };
 const TABS = [['staff', 'Staff'], ['services', 'Services'], ['clinic', 'Clinic'], ['reminders', 'Reminders'], ['email', 'Email'], ['security', 'Security'], ['audit', 'Audit log'], ['plan', 'Billing and plan'], ['export', 'Export']];
-const days = (list) => DAYS.filter(([n]) => list.split(',').includes(String(n))).map(([, d]) => d).join(', ');
 
 export async function settingsView(root, { tab = 'staff' }) {
   if (!TABS.some(([key]) => key === tab)) throw new ApiError('Choose a section from Settings.', 404);
@@ -95,13 +94,14 @@ async function staffTab(body, actions) {
   ];
   async function load() {
     const { staff } = await api.get('/admin/staff');
-    replace(body, h('div', { class: 'panel table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['Name', 'Role', 'Working hours', 'Status'].map((t) => h('th', { scope: 'col' }, t)), h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, 'Actions')))),
-      h('tbody', null, staff.map((p) => h('tr', null,
-        h('td', null, h('strong', null, p.full_name), p.id === me().id && h('span', { class: 'muted' }, ' (you)'), h('p', { class: 'small muted' }, p.email)),
-        h('td', null, ROLE[p.role], p.practises ? h('p', { class: 'small muted' }, [p.role === 'owner' && 'Sees patients', p.specialty].filter(Boolean).join(', ')) : null),
-        h('td', { class: 'num' }, p.practises ? [`${clock(p.work_start)} to ${clock(p.work_end)}`, h('p', { class: 'small muted' }, days(p.work_days))] : '–'),
-        h('td', null, !p.active ? pill('completed', 'Deactivated') : p.activated_at ? pill('paid', 'Active') : pill('partial', 'Invited'), p.active && p.two_factor ? h('p', { class: 'small muted' }, 'Two-factor on') : null),
-        h('td', { class: 'right' }, h('button', { class: 'btn btn-quiet btn-icon', type: 'button', 'aria-label': `More for ${p.full_name}`, 'aria-haspopup': 'menu', onClick: (e) => openMenu(e.currentTarget, menu(p)) }, icon('more')))))))));
+    replace(body, h('div', { class: 'panel' }, dataTable(
+      [{ label: 'Name', phone: 'title' }, { label: 'Role', phone: 'plain' }, { label: 'Working hours', num: true, phone: 'plain' }, { label: 'Status', phone: 'plain' }, { label: 'Actions', quiet: true, right: true, phone: 'aside' }],
+      staff.map((p) => ({ cells: [
+        [h('strong', null, p.full_name), p.id === me().id && h('span', { class: 'muted' }, ' (you)'), h('p', { class: 'small muted' }, p.email)],
+        [ROLE[p.role], p.practises ? h('p', { class: 'small muted' }, [p.role === 'owner' && 'Sees patients', p.specialty].filter(Boolean).join(', ')) : null],
+        p.practises ? [`${clock(p.work_start)} to ${clock(p.work_end)}`, h('p', { class: 'small muted' }, weekDays(p.work_days))] : '–',
+        [!p.active ? pill('completed', 'Deactivated') : p.activated_at ? pill('paid', 'Active') : pill('partial', 'Invited'), p.active && p.two_factor ? h('p', { class: 'small muted' }, 'Two-factor on') : null],
+        h('button', { class: 'btn btn-quiet btn-icon', type: 'button', 'aria-label': `More for ${p.full_name}`, 'aria-haspopup': 'menu', onClick: (e) => openMenu(e.currentTarget, menu(p)) }, icon('more'))] })))));
   }
   await load();
 }
@@ -135,11 +135,12 @@ async function servicesTab(body, actions) {
     const data = await api.get('/admin/services');
     doctors = data.doctors;
     const by = (s) => (s.doctor_id ? doctors.find((d) => d.id === s.doctor_id)?.full_name ?? 'Nobody at present' : 'Every doctor');
-    replace(body, h('div', { class: 'panel table-wrap' }, data.services.length ? h('table', null, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Service'), h('th', { scope: 'col', class: 'right' }, 'Length'), h('th', { scope: 'col', class: 'right' }, 'Price'), h('th', { scope: 'col' }, 'Offered by'), h('th', { scope: 'col' }, 'Booking'), h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, 'Actions')))),
-      h('tbody', null, data.services.map((s) => h('tr', null, h('td', null, h('strong', null, s.name)), h('td', { class: 'num right nowrap' }, `${s.duration_min} min`), h('td', { class: 'num right' }, money(s.price_cents)), h('td', null, by(s)),
-        h('td', null, !s.active ? pill('completed', 'Retired') : s.bookable ? 'Online and at the desk' : 'At the desk only'),
-        h('td', { class: 'right' }, h('button', { class: 'btn btn-quiet btn-icon', type: 'button', 'aria-label': `More for ${s.name}`, 'aria-haspopup': 'menu', onClick: (e) => openMenu(e.currentTarget, s.active
-          ? [{ label: 'Edit', onSelect: () => save(s) }, { label: 'Retire service', danger: true, onSelect: () => setActive(s, false) }] : [{ label: 'Bring back', onSelect: () => setActive(s, true) }]) }, icon('more'))))))) : empty('No services yet', 'Add what you offer so patients can be booked.')));
+    replace(body, h('div', { class: 'panel' }, data.services.length ? dataTable(
+      [{ label: 'Service', phone: 'title' }, { label: 'Length', num: true, right: true, nowrap: true, phone: 'plain' }, { label: 'Price', num: true, right: true, nowrap: true, phone: 'plain' }, { label: 'Offered by', phone: 'plain' }, { label: 'Booking', phone: 'plain' }, { label: 'Actions', quiet: true, right: true, phone: 'aside' }],
+      data.services.map((s) => ({ cells: [h('strong', null, s.name), `${s.duration_min} min`, money(s.price_cents), by(s),
+        !s.active ? pill('completed', 'Retired') : s.bookable ? 'Online and at the desk' : 'At the desk only',
+        h('button', { class: 'btn btn-quiet btn-icon', type: 'button', 'aria-label': `More for ${s.name}`, 'aria-haspopup': 'menu', onClick: (e) => openMenu(e.currentTarget, s.active
+          ? [{ label: 'Edit', onSelect: () => save(s) }, { label: 'Retire service', danger: true, onSelect: () => setActive(s, false) }] : [{ label: 'Bring back', onSelect: () => setActive(s, true) }]) }, icon('more'))] }))) : empty('No services yet', 'Add what you offer so patients can be booked.')));
   }
   await load();
 }

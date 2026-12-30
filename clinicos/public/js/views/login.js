@@ -5,8 +5,8 @@ import { currencies, timezones } from '../locale.js';
 import { field, input, select } from '../ui.js';
 
 const ROLE = { owner: 'Owner', doctor: 'Doctor', receptionist: 'Reception' };
-const brand = () => h('div', { class: 'brand' }, h('span', { class: 'ticket', data: { status: 'in_consultation' }, 'aria-hidden': 'true' }, icon('plus')), 'ClinicOS');
-const frame = (root, title, ...content) => replace(root, h('main', { class: 'login' }, h('div', { class: 'login-panel' }, brand(), h('h1', null, title), content)));
+const brand = () => h('a', { class: 'brand', href: '/', target: '_self' }, h('span', { class: 'ticket', data: { status: 'in_consultation' }, 'aria-hidden': 'true' }, icon('plus')), 'ClinicOS');
+const frame = (root, title, ...content) => replace(root, h('main', { class: 'login' }, h('div', { class: 'login-panel' }, brand(), h('div', { class: 'panel login-card' }, h('h1', null, title), content))));
 
 export async function loginView(root, onSignedIn) {
   const form = signInForm({ onSession: onSignedIn });
@@ -18,7 +18,7 @@ export async function loginView(root, onSignedIn) {
   if (mail_on) replace(forgot, h('a', { href: '/forgot' }, 'Forgotten your password?'));
   if (signups_open) extra.append(h('p', null, 'New here? ', h('a', { href: '/signup' }, 'Register your clinic')));
   if (demo) {
-    extra.append(h('section', { class: 'demo' }, h('h2', null, 'Try the demo clinic'), h('ul', null, demo.accounts.map((a) => h('li', null, h('button', { type: 'button', class: 'demo-account', onClick: () => {
+    root.querySelector('.login-panel').append(h('section', { class: 'demo' }, h('h2', null, 'Try the demo clinic'), h('ul', null, demo.accounts.map((a) => h('li', null, h('button', { type: 'button', class: 'demo-account', onClick: () => {
       const fields = form.el.querySelector('form');
       if (!fields.elements.email) return; // already at the code step
       fields.elements.email.value = a.email; fields.elements.password.value = demo.password; fields.requestSubmit();
@@ -59,8 +59,8 @@ export function signupView(root, onSignedIn) {
     return session;
   }, (session) => { history.replaceState(null, '', '/welcome'); onSignedIn(session); },
   h('p', { class: 'muted' }, 'Free for 14 days, with everything included. No card needed.'), h('h2', null, 'Your clinic'), field('Clinic name', name), field('Booking address', slug, { hint: preview }),
-  h('div', { class: 'form-grid' }, field('Time zone', timezone), field('Currency', currency)),
-  field('Country code', code, { optional: true, hint: 'For WhatsApp reminders to numbers saved without one. Pakistan is 92.' }),
+  field('Time zone', timezone), field('Currency', currency),
+  field('Country code', code, { optional: true, hint: 'For WhatsApp reminders. Pakistan is 92.' }),
   h('h2', null, 'You, the owner'), field('Full name', input('full_name', { autocomplete: 'name' })), field('Email', input('email', { type: 'email', autocomplete: 'username' })),
   field('Password', input('password', { type: 'password', autocomplete: 'new-password' }), { hint: 'At least 10 characters.' }),
   h('label', { class: 'check' }, practises, h('span', null, 'I see patients myself')), specialty);

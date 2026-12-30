@@ -2,7 +2,7 @@ import { api } from '../api.js';
 import { h, replace } from '../dom.js';
 import { dayMonth, longDate, minutes, money, plural, shortDate, units } from '../format.js';
 import { live } from '../state.js';
-import { input, report } from '../ui.js';
+import { dataTable, input, report } from '../ui.js';
 
 const percent = (v) => `${Math.round(v * 100)}%`;
 
@@ -34,7 +34,7 @@ export async function analyticsView(root) {
   const date = input('date', { type: 'date', 'aria-label': 'Day to show' });
   const body = h('div', { class: 'stack' });
   const heading = h('p', { class: 'muted' });
-  replace(root, h('header', { class: 'page-head' }, h('div', null, h('h1', null, 'Clinic performance'), heading), h('div', { class: 'actions' }, date)), body);
+  replace(root, h('header', { class: 'page-head' }, h('div', null, h('h1', null, 'Performance'), heading), h('div', { class: 'actions' }, date)), body);
   const stat = (label, value, note) => h('div', { class: 'stat' }, h('dt', null, label), h('dd', { class: 'stat-value num' }, value), h('dd', { class: 'small muted' }, note));
 
   async function load() {
@@ -54,10 +54,10 @@ export async function analyticsView(root) {
           a.low_stock.length ? h('ul', { class: 'low-list' }, a.low_stock.slice(0, 6).map((i) => h('li', null, h('span', null, i.name), h('span', { class: 'num' }, h('strong', null, units(i.quantity, i.unit)), ` left, reorder at ${i.reorder_level}`)))) : h('p', { class: 'muted' }, 'Everything is above its reorder level.'),
           h('p', null, h('a', { href: a.low_stock.length ? '/inventory?show=low' : '/inventory' }, a.low_stock.length ? 'See low stock in inventory' : 'Open inventory'))),
         h('section', { class: 'panel pad' }, h('div', { class: 'section-head' }, h('h2', null, 'Doctor utilisation'), h('p', { class: 'small muted' }, 'Time in consultation as a share of the doctor’s working day.')),
-          h('div', { class: 'table-wrap' }, h('table', { class: 'util' }, h('thead', null, h('tr', null, ['Doctor', 'Utilisation'].map((t) => h('th', { scope: 'col' }, t)), ['Patients', 'Average wait', 'Collected'].map((t) => h('th', { scope: 'col', class: 'right' }, t)))),
-            h('tbody', null, a.doctors.map((d) => h('tr', null, h('td', null, h('strong', null, d.full_name), h('p', { class: 'small muted' }, d.specialty)),
-              h('td', { class: 'util-cell' }, d.utilisation === null ? h('span', { class: 'muted' }, 'Not working') : [h('div', { class: 'util-line' }, h('strong', { class: 'num' }, percent(d.utilisation)), h('span', { class: 'small muted num' }, `${minutes(d.consult_min)} of ${minutes(d.shift_min)}`)), h('div', { class: 'meter' }, h('div', { style: { width: percent(d.utilisation) } }))]),
-              h('td', { class: 'num right' }, d.patients), h('td', { class: 'num right' }, d.average_wait_min === null ? '–' : minutes(d.average_wait_min)), h('td', { class: 'num right' }, money(d.collected_cents)))))))),
+          dataTable([{ label: 'Doctor', phone: 'title' }, { label: 'Utilisation', className: 'util-cell', phone: 'wide' }, { label: 'Patients', num: true, right: true }, { label: 'Average wait', num: true, right: true }, { label: 'Collected', num: true, right: true, nowrap: true }],
+            a.doctors.map((d) => ({ cells: [[h('strong', null, d.full_name), h('p', { class: 'small muted' }, d.specialty)],
+              d.utilisation === null ? h('span', { class: 'muted' }, 'Not working') : [h('div', { class: 'util-line' }, h('strong', { class: 'num' }, percent(d.utilisation)), h('span', { class: 'small muted num' }, `${minutes(d.consult_min)} of ${minutes(d.shift_min)}`)), h('div', { class: 'meter' }, h('div', { style: { width: percent(d.utilisation) } }))],
+              d.patients, d.average_wait_min === null ? '–' : minutes(d.average_wait_min), money(d.collected_cents)] })), 'flush')),
         h('section', { class: 'panel pad' }, h('div', { class: 'section-head' }, h('h2', null, 'Revenue collected, last 14 days'), h('p', { class: 'small muted num' }, `${money(two)} in total`)), revenueChart(a.revenue_by_day, a.date),
           h('details', null, h('summary', null, 'Show as a table'), h('table', { class: 'narrow' }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Day'), h('th', { scope: 'col', class: 'right' }, 'Collected'))), h('tbody', null, a.revenue_by_day.map((d) => h('tr', null, h('td', null, shortDate(d.date)), h('td', { class: 'num right' }, money(d.total_cents)))))))));
     } catch (error) { report(error); }

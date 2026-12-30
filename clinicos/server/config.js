@@ -69,6 +69,13 @@ function allowedOrigins() {
   });
 }
 
+/** The demo clinic the front page offers visitors. */
+function demoUrl() {
+  const url = process.env.DEMO_URL;
+  if (url && !(/^https?:\/\//.test(url) && URL.canParse(url))) throw new Error('DEMO_URL must be a full address, such as https://demo.example.com');
+  return url || null;
+}
+
 export const loadConfig = () => ({
   port: Number(process.env.PORT ?? 3000),
   mail: mail(),
@@ -84,6 +91,7 @@ export const loadConfig = () => ({
   seedDemo: flag('SEED_DEMO', !production),
   demoTimezone: process.env.DEMO_TIMEZONE ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
   signupsOpen: flag('SIGNUPS_OPEN', true),
+  demoUrl: demoUrl(),
   pollSeconds: Number(process.env.LIVE_POLL_SECONDS) || null,
   allowedOrigins: allowedOrigins(),
   billing: {

@@ -4,12 +4,22 @@ import { toPositional } from '../db/postgres.js';
 import { openTestDb } from './helpers.js';
 import { mergedMinutes } from '../server/services/analytics.js';
 import { addDays, clinicNow } from '../server/lib/time.js';
+import { weekDays } from '../public/js/format.js';
 
 test('clinic dates follow the clinic timezone, not the server', () => {
   const at = new Date('2026-03-10T03:30:00Z');
   assert.deepEqual(clinicNow('America/New_York', at), { date: '2026-03-09', time: '23:30' });
   assert.deepEqual(clinicNow('Asia/Karachi', at), { date: '2026-03-10', time: '08:30' });
   assert.equal(addDays('2026-02-28', 1), '2026-03-01');
+});
+
+test('working days read as a range where they are one', () => {
+  assert.equal(weekDays('1,2,3,4,5'), 'Mon to Fri');
+  assert.equal(weekDays('0,1,2,3,4,5,6'), 'Every day');
+  assert.equal(weekDays('6,0,5'), 'Fri to Sun');
+  assert.equal(weekDays('1,3,4'), 'Mon, Wed, Thu');
+  assert.equal(weekDays('1,2,3,6'), 'Mon to Wed, Sat');
+  assert.equal(weekDays('0'), 'Sun');
 });
 
 test('overlapping consultations are not counted twice', () => {
