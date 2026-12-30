@@ -31,10 +31,13 @@ const children = new Set();
 // Whatever a failed test left running, or the whole run would hang instead of reporting it.
 after(() => { for (const child of children) child.kill('SIGKILL'); storage.closeAllConnections(); storage.close(); rmSync(dir, { recursive: true }); });
 
-let nextPort = 3900 + Math.floor(Math.random() * 500);
+/** A free port from the system. A number picked here could be one fetch refuses to open, such as 4045. */
+const freePort = () => new Promise((resolve) => {
+  const probe = createServer().listen(0, () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
+});
 /** Starts the real entry point as a host would, and waits until it reports healthy. */
 async function start(entry, env) {
-  const port = nextPort++;
+  const port = await freePort();
   const child = spawn(process.execPath, [entry], { cwd: root, env: {
     PATH: process.env.PATH, NODE_ENV: 'production', PORT: String(port), JWT_SECRET: 'j'.repeat(44), DATA_KEY: Buffer.alloc(32, 5).toString('base64'), CLIENT_IP_HEADER: 'cf-connecting-ip', TRUST_PROXY: '1', ...env,
   } });
