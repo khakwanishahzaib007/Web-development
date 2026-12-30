@@ -89,6 +89,12 @@ button { cursor: pointer; }
   width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius);
   background: var(--surface); color: var(--ink);
 }
+.input:focus-visible { outline: 2px solid var(--brand); outline-offset: -1px; border-color: var(--brand); }
+.input[type='file'] { padding: 4px; }
+.input::file-selector-button { min-height: 32px; margin-right: var(--s3); padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: 4px; background: var(--sunken); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.password { position: relative; }
+.password .input { padding-right: 76px; }
+.password .btn { position: absolute; inset: 4px 4px auto auto; min-height: 34px; padding: 0 var(--s3); color: var(--brand); }
 .input::placeholder { color: var(--ink-2); opacity: 1; }
 textarea.input { min-height: 96px; resize: vertical; line-height: 1.5; }
 .input[aria-invalid='true'] { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }

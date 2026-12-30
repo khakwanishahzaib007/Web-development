@@ -1,7 +1,7 @@
 import { h, icon } from '../dom.js';
 import { clock, STATUS, toMinutes, toTime } from '../format.js';
 
-const PX_PER_MIN = 1.3;
+const PX_PER_MIN = 1.8; // a 15-minute visit is then tall enough to read and to tap
 
 /** Side-by-side lanes for appointments that overlap in time. */
 export function layoutLanes(appointments) {
@@ -53,7 +53,7 @@ export function dayCalendar({ doctors: current, appointments, timeOff = [], nowT
       title: `${clock(a.start_time)} ${a.patient_name}, ${a.service_name} (${STATUS[a.status]})`,
       style: { top: y(start), height: `${(end - start) * PX_PER_MIN - 2}px`, left: `${(lane / lanes) * 100}%`, width: `calc(${100 / lanes}% - 3px)` },
     }, h('button', { type: 'button', class: 'cal-open', 'aria-haspopup': 'menu', onClick: (event) => onOpen(a, event.currentTarget) }, h('span', { class: 'cal-name' }, a.patient_name), h('span', { class: 'cal-meta num' }, clock(a.start_time)), h('span', { class: 'sr-only' }, `, ${a.service_name}, ${STATUS[a.status]}`)),
-    h('button', { type: 'button', class: `cal-remind${a.reminded_at ? ' is-done' : ''}`, title: a.reminded_at ? 'Reminder sent. Send another' : 'Send reminder', 'aria-label': `${a.reminded_at ? 'Reminder sent. Send another to' : 'Send reminder to'} ${a.patient_name}`, onClick: () => onRemind(a) }, icon(a.reminded_at ? 'check' : 'message')))));
+    ['scheduled', 'no_show'].includes(a.status) && h('button', { type: 'button', class: `cal-remind${a.reminded_at ? ' is-done' : ''}`, title: a.reminded_at ? 'Reminder sent. Send another' : 'Send reminder', 'aria-label': `${a.reminded_at ? 'Reminder sent. Send another to' : 'Send reminder to'} ${a.patient_name}`, onClick: () => onRemind(a) }, icon(a.reminded_at ? 'check' : 'message')))));
   };
   const now = nowTime === undefined ? null : toMinutes(nowTime);
   return h('div', { class: 'calendar', style: { '--cols': doctors.length } },

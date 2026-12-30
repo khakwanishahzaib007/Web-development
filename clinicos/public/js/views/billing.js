@@ -5,7 +5,7 @@ import { h, icon, replace } from '../dom.js';
 import { instantClock, invoiceNo, money, mrn, plural, shortDate, STATUS } from '../format.js';
 import { go } from '../router.js';
 import { clinic, live } from '../state.js';
-import { confirm, empty, input, pill, printLink, report, segmented, toast } from '../ui.js';
+import { confirm, dataTable, empty, input, pill, printLink, report, segmented, toast } from '../ui.js';
 
 const METHOD = { cash: 'Cash', card: 'Card', transfer: 'Bank transfer' };
 
@@ -35,12 +35,10 @@ export async function billingView(root) {
       replace(unbilled, h('h2', { class: 'panel-title' }, 'Ready to invoice', h('span', { class: 'muted num' }, ` ${data.unbilled.length}`)), h('ul', { class: 'unbilled' }, data.unbilled.map((v) => h('li', null,
         h('div', null, h('strong', null, v.patient_name), h('p', { class: 'small muted' }, `${v.service_name ?? 'Visit'} with ${v.doctor_name}, ${shortDate(v.visit_date)}`)),
         h('button', { class: 'btn btn-primary', type: 'button', onClick: () => openInvoiceForm({ visit: v, onDone: (i) => go(`/billing/${i.id}`) }).catch(report) }, 'Create invoice')))));
-      replace(table, data.invoices.length ? h('div', { class: 'table-wrap' }, h('table', null,
-        h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Invoice'), h('th', { scope: 'col' }, 'Patient'), h('th', { scope: 'col' }, 'Date'), h('th', { scope: 'col', class: 'right' }, 'Total'), h('th', { scope: 'col', class: 'right' }, 'Balance'), h('th', { scope: 'col' }, 'Status'), h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, 'Print')))),
-        h('tbody', null, data.invoices.map((i) => h('tr', { class: 'row-link', onClick: (e) => { if (!e.target.closest('a')) go(`/billing/${i.id}`); } },
-          h('td', { class: 'num nowrap' }, h('a', { class: 'name', href: `/billing/${i.id}` }, invoiceNo(i.number))), h('td', null, i.patient_name), h('td', { class: 'num nowrap' }, shortDate(i.issued_on)),
-          h('td', { class: 'num right' }, money(i.total_cents)), h('td', { class: 'num right' }, money(i.total_cents - i.paid_cents)), h('td', null, pill(i.status, STATUS[i.status])),
-          h('td', { class: 'right' }, h('a', { class: 'btn btn-quiet btn-icon', href: `/print/invoice/${i.id}`, target: '_blank', rel: 'noopener', title: 'Print receipt', 'aria-label': `Print receipt ${invoiceNo(i.number)}` }, icon('print')))))))) : empty('No invoices here', 'Change the filter, or create one from a finished visit.'));
+      replace(table, data.invoices.length ? dataTable(
+        [{ label: 'Invoice', num: true, nowrap: true, phone: 'plain' }, { label: 'Patient', phone: 'title' }, { label: 'Date', num: true, nowrap: true, phone: 'plain' }, { label: 'Total', num: true, right: true, nowrap: true }, { label: 'Balance', num: true, right: true, nowrap: true }, { label: 'Status', phone: 'aside' }, { label: 'Print', quiet: true, right: true, phone: 'skip' }],
+        data.invoices.map((i) => ({ open: `/billing/${i.id}`, cells: [h('a', { class: 'name', href: `/billing/${i.id}` }, invoiceNo(i.number)), i.patient_name, shortDate(i.issued_on), money(i.total_cents), i.total_cents > i.paid_cents ? money(i.total_cents - i.paid_cents) : '–', pill(i.status, STATUS[i.status]),
+          h('a', { class: 'btn btn-quiet btn-icon', href: `/print/invoice/${i.id}`, target: '_blank', rel: 'noopener', title: 'Print receipt', 'aria-label': `Print receipt ${invoiceNo(i.number)}` }, icon('print'))] }))) : empty('No invoices here', 'Change the filter, or create one from a finished visit.'));
     } catch (error) { report(error); }
   }
   async function loadDrawer() {
@@ -70,8 +68,8 @@ export async function invoiceView(root, { id }) {
     h('header', null, h('div', null, h('h2', null, clinic().name), h('p', { class: 'muted' }, [clinic().address, clinic().phone].filter(Boolean).join(', '))), h('div', { class: 'right' }, h('p', { class: 'num' }, h('strong', null, invoiceNo(invoice.number))), h('p', { class: 'muted num' }, shortDate(invoice.issued_on)))),
     h('p', null, h('span', { class: 'muted' }, 'Billed to '), h('a', { href: `/patients/${invoice.patient_id}` }, invoice.patient_name), `, ${mrn(invoice.patient_mrn)}`),
     h('p', { class: 'muted' }, `Visit on ${shortDate(invoice.visit_date)} with ${invoice.doctor_name}`),
-    h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Description'), h('th', { scope: 'col', class: 'right' }, 'Quantity'), h('th', { scope: 'col', class: 'right' }, 'Unit price'), h('th', { scope: 'col', class: 'right' }, 'Amount'))),
-      h('tbody', null, invoice.items.map((i) => h('tr', null, h('td', null, i.description), h('td', { class: 'num right' }, i.quantity), h('td', { class: 'num right' }, money(i.unit_price_cents)), h('td', { class: 'num right' }, money(i.quantity * i.unit_price_cents))))))),
+    dataTable([{ label: 'Description', phone: 'title' }, { label: 'Quantity', num: true, right: true }, { label: 'Unit price', num: true, right: true }, { label: 'Amount', num: true, right: true, phone: 'aside' }],
+      invoice.items.map((i) => ({ cells: [i.description, i.quantity, money(i.unit_price_cents), money(i.quantity * i.unit_price_cents)] })), 'flush'),
     h('dl', { class: 'totals' }, h('dt', null, 'Subtotal'), h('dd', { class: 'num' }, money(invoice.subtotal_cents)),
       invoice.discount_cents > 0 && [h('dt', null, 'Discount'), h('dd', { class: 'num' }, money(-invoice.discount_cents))],
       h('dt', { class: 'grand' }, 'Total'), h('dd', { class: 'num grand' }, money(invoice.total_cents)), h('dt', null, 'Paid'), h('dd', { class: 'num' }, money(invoice.paid_cents)),

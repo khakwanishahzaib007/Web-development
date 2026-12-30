@@ -3,7 +3,7 @@ import { patientFields } from '../components/patient-fields.js';
 import { h, icon, replace } from '../dom.js';
 import { age, mrn, plural, shortDate } from '../format.js';
 import { go } from '../router.js';
-import { empty, input, openForm, report, toast } from '../ui.js';
+import { dataTable, empty, input, openForm, report, toast } from '../ui.js';
 
 const PAGE = 50;
 
@@ -36,13 +36,11 @@ export async function patientsView(root) {
       replace(results, q ? empty(`Nobody matches “${q}”`, 'Check the spelling, or search by phone number or ID.') : empty('No patients yet', 'Add your first patient to start their record.'));
       return;
     }
-    replace(results, h('div', { class: 'table-wrap' }, h('table', null,
-      h('thead', null, h('tr', null, ['Patient', 'ID', 'Phone', 'Age', 'Allergies and flags', 'Last visit'].map((t) => h('th', { scope: 'col' }, t)))),
-      h('tbody', null, rows.map((p) => h('tr', { class: 'row-link', onClick: (e) => { if (!e.target.closest('a')) go(`/patients/${p.id}`); } },
-        h('td', null, h('a', { class: 'name', href: `/patients/${p.id}` }, p.full_name)), h('td', { class: 'num' }, mrn(p.mrn)), h('td', { class: 'num nowrap' }, p.phone),
-        h('td', { class: 'num' }, p.dob ? age(p.dob) : '–'),
-        h('td', null, h('div', { class: 'chips' }, p.allergies.map((a) => h('span', { class: 'chip chip-danger' }, a)), p.flags.map((f) => h('span', { class: 'chip' }, f)))),
-        h('td', { class: 'num nowrap' }, p.last_visit ? shortDate(p.last_visit) : h('span', { class: 'muted' }, 'None yet'))))))),
+    replace(results, dataTable(
+      [{ label: 'Patient', phone: 'title' }, { label: 'ID', num: true, nowrap: true, phone: 'aside' }, { label: 'Phone', num: true, nowrap: true, phone: 'plain' }, { label: 'Age', num: true }, { label: 'Allergies and flags', phone: 'wide' }, { label: 'Last visit', num: true, nowrap: true }],
+      rows.map((p) => ({ open: `/patients/${p.id}`, cells: [h('a', { class: 'name', href: `/patients/${p.id}` }, p.full_name), mrn(p.mrn), p.phone, p.dob ? age(p.dob) : '–',
+        p.allergies.length + p.flags.length > 0 && h('div', { class: 'chips' }, p.allergies.map((a) => h('span', { class: 'chip chip-danger' }, a)), p.flags.map((f) => h('span', { class: 'chip' }, f))),
+        p.last_visit ? shortDate(p.last_visit) : h('span', { class: 'muted' }, 'None yet')] }))),
     rows.length < total && h('div', { class: 'more' }, h('button', { class: 'btn', type: 'button', onClick: () => load(true) }, `Show ${Math.min(PAGE, total - rows.length)} more`)));
   }
   async function load(append = false) {

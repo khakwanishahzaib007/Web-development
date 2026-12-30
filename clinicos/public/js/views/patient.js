@@ -60,7 +60,7 @@ export async function patientView(root, { id }) {
       h('div', { class: 'profile' },
         h('aside', { class: 'stack' }, h('section', { class: 'panel pad' }, h('h2', null, 'Allergies and flags'), alerts(p)),
           h('section', { class: 'panel pad' }, h('h2', null, 'Details'), h('dl', { class: 'facts' },
-            fact('Phone', p.phone), fact('Email', p.email && (p.reminders ? p.email : `${p.email} (no reminders)`)), fact('Date of birth', p.dob && shortDate(p.dob)), fact('Blood group', p.blood_group?.replace('-', '−')), fact('Address', p.address)),
+            fact('Phone', p.phone), fact('Email', p.email && [p.email.split('@')[0], h('wbr'), `@${p.email.split('@')[1]}`, !p.reminders && ' (no reminders)']), fact('Date of birth', p.dob && shortDate(p.dob)), fact('Blood group', p.blood_group?.replace('-', '−')), fact('Address', p.address)),
             can('clinic:manage') && h('p', { class: 'record-log' }, h('a', { href: `/settings/audit?patient=${p.id}` }, 'Who opened this record'))),
           balance > 0 && h('section', { class: 'panel pad' }, h('h2', null, 'Balance due'), h('p', { class: 'balance num' }, money(balance)), h('button', { class: 'btn', type: 'button', onClick: () => remind('balance') }, icon('message'), 'Remind about balance')),
           upcoming.length > 0 && h('section', { class: 'panel pad' }, h('h2', null, 'Upcoming'), h('ul', { class: 'stack-sm' }, upcoming.map((a) => h('li', null,

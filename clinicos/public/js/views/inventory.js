@@ -3,7 +3,7 @@ import { h, icon, replace } from '../dom.js';
 import { fromCents, money, shortDate, toCents, units } from '../format.js';
 import { clinic, live } from '../state.js';
 import { ApiError } from '../api.js';
-import { confirm, empty, field, input, openForm, openMenu, pill, report, segmented, select, toast, uid } from '../ui.js';
+import { confirm, dataTable, empty, field, input, openForm, openMenu, pill, report, segmented, select, toast, uid } from '../ui.js';
 
 const CATEGORIES = ['Protective wear', 'Injection', 'Anaesthesia', 'Dental materials', 'Dressings', 'Cleaning', 'Instruments', 'Office'];
 const UNITS = ['box', 'pack', 'piece', 'bottle', 'cartridge', 'syringe', 'roll', 'tube'];
@@ -74,8 +74,9 @@ export async function inventoryView(root) {
       },
     });
   }
-  const moves = (list, named) => (list.length ? h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'When'), named && h('th', { scope: 'col' }, 'Item'), h('th', { scope: 'col' }, 'Change'), h('th', { scope: 'col', class: 'right' }, 'Quantity'), h('th', { scope: 'col' }, 'By'), h('th', { scope: 'col' }, 'Note'))),
-    h('tbody', null, list.map((x) => h('tr', null, h('td', { class: 'num nowrap' }, when(x.created_at)), named && h('td', null, x.item_name), h('td', null, MOVE[x.type]), h('td', { class: 'num right' }, h('strong', null, signed(x.quantity_delta))), h('td', null, x.user_name), h('td', null, x.note ?? '')))))) : empty('No changes yet', 'Restocks and deductions are listed here.'));
+  const moves = (list, named) => (list.length ? dataTable(
+    [{ label: 'When', num: true, nowrap: true, phone: 'plain' }, named && { label: 'Item', phone: 'title' }, { label: 'Change', phone: named ? 'plain' : 'title' }, { label: 'Quantity', num: true, right: true, phone: 'aside' }, { label: 'By', phone: 'plain' }, { label: 'Note', phone: 'wide' }],
+    list.map((x) => ({ cells: [when(x.created_at), x.item_name, MOVE[x.type], h('strong', null, signed(x.quantity_delta)), x.user_name, x.note] }))) : empty('No changes yet', 'Restocks and deductions are listed here.'));
   async function showHistory(item) {
     const { transactions } = await api.get('/inventory/transactions', { item: item.id });
     const dialog = h('dialog', { class: 'wide', 'aria-label': `History of ${item.name}` }, h('header', { class: 'dialog-head' }, h('h2', null, `History of ${item.name}`), h('button', { class: 'btn btn-quiet btn-icon', type: 'button', 'aria-label': 'Close', onClick: () => dialog.close() }, icon('close'))), moves(transactions, false));
@@ -100,12 +101,13 @@ export async function inventoryView(root) {
     const q = search.value.trim().toLowerCase();
     const rows = items.filter((i) => (show === 'removed' ? !i.active : i.active) && (show !== 'low' || i.low) && (show !== 'expiring' || i.expiry)
       && (!category.value || i.category === category.value) && (!q || i.name.toLowerCase().includes(q) || i.sku?.toLowerCase().includes(q)));
-    replace(table, rows.length ? h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Item'), h('th', { scope: 'col' }, 'Category'), h('th', { scope: 'col', class: 'right' }, 'In stock'), h('th', { scope: 'col', class: 'right' }, 'Reorder at'), h('th', { scope: 'col', class: 'right' }, 'Unit cost'), h('th', { scope: 'col' }, 'Expires'), h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, 'Actions')))),
-      h('tbody', null, rows.map((i) => h('tr', { data: { item: i.id } }, h('td', null, h('strong', null, i.name), i.sku && h('p', { class: 'small muted' }, i.sku)), h('td', null, i.category),
-        h('td', { class: 'num right' }, h('strong', null, units(i.quantity, i.unit)), i.low && h('p', null, pill('pending', 'Low stock'))), h('td', { class: 'num right' }, i.reorder_level), h('td', { class: 'num right' }, money(i.unit_cost)),
-        h('td', { class: 'num nowrap' }, i.expiry_date ? shortDate(i.expiry_date) : '–', i.expiry && h('p', null, i.expiry === 'expired' ? pill('pending', 'Expired') : pill('partial', 'Expiring soon'))),
-        h('td', null, h('div', { class: 'row-actions' }, i.active && [h('button', { class: 'btn', type: 'button', onClick: () => move(i, 'restock') }, 'Restock'), h('button', { class: 'btn', type: 'button', onClick: () => move(i, 'usage') }, 'Deduct')],
-          h('button', { class: 'btn btn-quiet btn-icon', type: 'button', 'aria-label': `More for ${i.name}`, 'aria-haspopup': 'menu', onClick: (e) => openMenu(e.currentTarget, more(i)) }, icon('more'))))))))) : empty(items.length ? 'Nothing matches' : 'No items yet', items.length ? 'Try another search or filter.' : 'Add the consumables you want to keep track of.'));
+    replace(table, rows.length ? dataTable(
+      [{ label: 'Item', phone: 'title' }, { label: 'Category', phone: 'plain' }, { label: 'In stock', num: true, right: true, nowrap: true, phone: 'aside' }, { label: 'Reorder at', num: true, right: true }, { label: 'Unit cost', num: true, right: true, nowrap: true }, { label: 'Expires', num: true, nowrap: true }, { label: 'Actions', quiet: true, phone: 'wide' }],
+      rows.map((i) => ({ data: { item: i.id }, cells: [
+        [h('strong', null, i.name), h('div', { class: 'flagged' }, i.sku && h('span', { class: 'small muted' }, i.sku), i.low && pill('pending', 'Low stock'), i.expiry && (i.expiry === 'expired' ? pill('pending', 'Expired') : pill('partial', 'Expiring soon')))],
+        i.category, h('strong', null, units(i.quantity, i.unit)), i.reorder_level, money(i.unit_cost), i.expiry_date ? shortDate(i.expiry_date) : '–',
+        h('div', { class: 'row-actions' }, i.active && [h('button', { class: 'btn', type: 'button', onClick: () => move(i, 'restock') }, 'Restock'), h('button', { class: 'btn', type: 'button', onClick: () => move(i, 'usage') }, 'Deduct')],
+          h('button', { class: 'btn btn-quiet btn-icon', type: 'button', 'aria-label': `More for ${i.name}`, 'aria-haspopup': 'menu', onClick: (e) => openMenu(e.currentTarget, more(i)) }, icon('more')))] }))) : empty(items.length ? 'Nothing matches' : 'No items yet', items.length ? 'Try another search or filter.' : 'Add the consumables you want to keep track of.'));
   }
   async function load() {
     const [stock, log] = await Promise.all([api.get('/inventory'), api.get('/inventory/transactions')]);
