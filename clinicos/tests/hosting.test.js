@@ -107,7 +107,8 @@ test('the public demo runs as one plain server, and says when it is healthy', as
   assert.equal(await demo.stop(), 0);
 });
 
-test('half-configured off-site storage stops the start instead of being ignored', async () => {
+test('half-configured settings stop the start instead of being ignored', async () => {
+  await assert.rejects(start('server/index.js', { DATABASE_FILE: join(dir, 'x.db'), DEMO_URL: 'demo.example.com' }), /DEMO_URL must be a full address/);
   await assert.rejects(start('server/index.js', { DATABASE_FILE: join(dir, 'x.db'), BACKUP_S3_BUCKET: 'bucket' }), /also need BACKUP_S3_ENDPOINT, BACKUP_S3_KEY_ID, BACKUP_S3_SECRET/);
 });
 

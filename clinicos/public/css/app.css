@@ -6,6 +6,7 @@ html { scroll-padding: 80px 0 110px; } /* keeps focused fields clear of the stic
 .skip:focus { top: var(--s2); }
 .sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: var(--s5); padding: var(--s4) var(--s3); background: var(--surface); border-right: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: var(--s3); min-height: 40px; font-weight: 700; line-height: 1.2; }
+a.brand { justify-self: start; color: inherit; text-decoration: none; }
 .brand .ticket { --notch: 4px; width: 44px; height: 36px; margin-left: 2px; }
 .brand .icon { stroke-width: 3.5; }
 .sidebar nav, .side-foot { display: grid; gap: var(--s1); }

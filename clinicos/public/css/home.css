@@ -1,0 +1,125 @@
+/* The front page. Its pictures of the app are built from the app's own styles (base.css and app.css), so they follow its look and theme. */
+.home { --hero: var(--brand); --on-hero: var(--on-brand); --start: var(--surface); --on-start: var(--brand); --gutter: var(--s4); --gap: clamp(64px, 9vw, 112px); }
+[data-theme='dark'] .home { --hero: var(--brand-tint); --on-hero: var(--ink); --start: var(--brand); --on-start: var(--on-brand); }
+.wrap { width: min(1120px, 100% - 2 * var(--gutter)); margin-inline: auto; }
+.home main { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); outline: none; }
+.home h2 { font-size: min(clamp(1.75rem, 1.3rem + 1.8vw, 2.5rem), 11vw); line-height: 1.15; letter-spacing: -.015em; text-wrap: balance; }
+.home h3 { font-size: 1.375rem; line-height: 1.25; }
+.lead { font-size: var(--text-lg); line-height: 1.5; text-wrap: pretty; }
+.home-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 72px; }
+.home-head .brand { color: var(--ink); font-size: var(--text-lg); text-decoration: none; }
+.home-head nav { display: flex; gap: var(--s2); }
+.home .btn { min-height: 44px; white-space: normal; text-align: center; }
+
+/* One large ticket, with the queue lying over its edge */
+.hero, .closing { position: relative; isolation: isolate; width: min(1280px, 100% - 2 * var(--gutter)); margin-inline: auto; color: var(--on-hero); }
+.hero::before, .closing::before {
+  --notch: clamp(14px, 2.6vw, 32px);
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: var(--radius-lg); background: var(--hero);
+  mask: radial-gradient(circle var(--notch) at 0 50%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle var(--notch) at 100% 50%, #0000 98%, #000) right / 51% 100% no-repeat;
+}
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: clamp(32px, 5vw, 72px); padding: clamp(40px, 6vw, 80px) clamp(24px, 6vw, 80px) 0; }
+.hero-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-content: center; padding-bottom: clamp(40px, 6vw, 80px); }
+.hero h1 { font-size: min(var(--text-display), 13vw); line-height: 1.02; font-weight: 800; letter-spacing: -.03em; text-wrap: balance; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: var(--s3); }
+.home .btn-start, .home .btn-look { min-height: 52px; padding-inline: var(--s5); font-size: var(--text-lg); }
+.btn-start, .btn-start:hover { border-color: var(--start); background: var(--start); color: var(--on-start); }
+.btn-look, .btn-look:hover { border-color: currentColor; background: none; color: inherit; }
+.btn-start:hover, .btn-look:hover { text-decoration: underline; text-underline-offset: 4px; }
+.hero :focus-visible, .closing :focus-visible { outline-color: var(--on-hero); }
+.hero-queue { align-self: end; margin-bottom: -40px; color: var(--ink); box-shadow: var(--shadow); }
+.shot-title { font-size: var(--text-lg); font-weight: 700; }
+.hero-queue .group-title { font-weight: 700; }
+.hero-queue .group-title .muted { font-weight: 400; }
+.hero-queue .ticket { font-size: 24px; }
+.hero-queue .ticket[data-status='scheduled'] { font-size: 15px; }
+.hero-queue .queue-row { padding-right: var(--s4); }
+.hero-queue .queue-row:last-child { border-bottom: 0; }
+.hero-queue .queue-act > .btn { width: 160px; min-height: 40px; padding: 0 var(--s2); }
+.hero + section { margin-top: 40px; }
+
+/* The visit. The ticket on the left changes as it does in the app. Numbers on tickets are in px: they belong to the picture, not the text. */
+.section-intro { display: grid; gap: var(--s3); max-width: 40rem; margin-bottom: var(--s7); }
+.section-intro .lead, .visit-steps p { color: var(--ink-2); }
+.visit-steps > li { position: relative; display: grid; grid-template-columns: 96px minmax(0, 1fr) minmax(0, 27rem); gap: var(--s5) var(--s6); padding-bottom: var(--s7); }
+.visit-steps > li > .ticket { --notch: 8px; width: 96px; height: 80px; border-radius: 8px; font-size: 40px; }
+.visit-steps > li > .ticket[data-status='scheduled'] { font-size: 24px; }
+.visit-steps > li:not(:last-child)::before { content: ''; position: absolute; left: 47px; top: 88px; bottom: 8px; border-left: 2px dashed var(--line-strong); }
+.visit-steps > li:last-child { padding-bottom: 0; }
+.visit-steps h3 { margin-bottom: var(--s2); }
+.visit-steps > li > div:nth-child(2) { max-width: 27rem; padding-top: var(--s2); }
+
+.shot { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-content: start; align-self: start; padding: var(--s5); }
+.visit-steps .shot p, .visit-steps .paper p { color: inherit; }
+.visit-steps .shot .muted { color: var(--ink-2); }
+.shot-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s3); }
+.shot-address { padding: var(--s2) var(--s3); border-radius: var(--radius); background: var(--sunken); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.shot-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(4.5rem, 26%), 1fr)); gap: var(--s2); }
+.shot-slots span { padding: var(--s2) 0; border: 1px solid var(--line-strong); border-radius: var(--radius); text-align: center; }
+.shot-slots .is-picked { border-color: var(--brand); background: var(--brand); color: var(--on-brand); font-weight: 600; }
+.shot-tokens { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); align-self: start; }
+.shot-tokens > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); justify-items: center; }
+.shot-tokens .wait { white-space: normal; text-align: center; }
+.shot-tokens .ticket { --notch: 10px; width: 100%; height: 104px; border-radius: 8px; font-size: 52px; }
+.shot-sums { display: grid; gap: var(--s2); padding-top: var(--s4); border-top: 1px solid var(--line); }
+.shot-sums > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s4); }
+.shot-sums dd { margin-left: auto; }
+.shot-sums .is-total { font-size: var(--text-lg); font-weight: 700; }
+.shot-message { padding: var(--s3) var(--s4); border: 1px solid var(--line-strong); border-radius: var(--radius); }
+/* Paper is white in either theme, as it is in the print preview. */
+.paper {
+  --ink: #13211d; --ink-2: #4d5c57; --line: #d6deda; --brand: #0b5d4b; --danger: #ab1f1a;
+  display: grid; gap: var(--s4); align-self: start; padding: var(--s6) var(--s5) var(--s5); background: #fff; color: var(--ink); box-shadow: 0 2px 16px rgb(19 33 29 / .16);
+}
+.paper-head { display: grid; gap: 2px; padding-bottom: var(--s3); border-bottom: 3px solid var(--brand); }
+.paper-head strong { color: var(--brand); font-size: var(--text-lg); }
+.paper-head span, .paper .shot-line span, .paper dd { color: var(--ink-2); font-size: var(--text-sm); }
+.home .paper .paper-allergy { padding: var(--s1) var(--s3); border: 1px solid var(--danger); border-radius: 4px; color: var(--danger); font-size: var(--text-sm); }
+.paper dt { font-weight: 700; }
+.paper dd { padding-bottom: var(--s3); }
+.paper dd + dt { padding-top: var(--s3); border-top: 1px solid var(--line); }
+.paper-sign { justify-self: end; min-width: 180px; margin-top: var(--s4); padding-top: var(--s2); border-top: 1px solid var(--ink); font-size: var(--text-sm); }
+
+/* The owner */
+.band { padding-block: clamp(48px, 7vw, 80px); border-block: 1px solid var(--line); background: var(--surface); }
+.owner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: clamp(32px, 6vw, 88px); align-items: start; }
+.shot-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(8.5rem, 34%), 1fr)); gap: 1px; margin: var(--s6) 0 var(--s3); overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--line); }
+.shot-stats > div { padding: var(--s4) var(--s5); background: var(--surface); }
+.shot-stats dt { font-weight: 600; font-size: var(--text-sm); }
+.shot-stats dd { font-size: clamp(1.375rem, 1rem + 1.6vw, 2rem); font-weight: 700; line-height: 1.3; white-space: nowrap; }
+.owner-list > div + div { margin-top: var(--s4); padding-top: var(--s4); border-top: 1px solid var(--line); }
+.owner-list dt, .questions dt { margin-bottom: var(--s1); font-size: var(--text-lg); font-weight: 700; }
+.owner-list dd, .questions dd { color: var(--ink-2); text-wrap: pretty; }
+.questions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s6) clamp(32px, 6vw, 88px); margin-top: var(--s6); }
+
+.closing { display: grid; justify-items: center; gap: var(--s4); padding: clamp(56px, 8vw, 96px) clamp(40px, 8vw, 96px); text-align: center; }
+.closing h2 { max-width: 18ch; }
+.closing .lead { max-width: 34rem; }
+.closing .btn { margin-top: var(--s2); }
+.home-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s3) var(--s5); padding-block: var(--s6); }
+.home-foot nav { display: flex; flex-wrap: wrap; gap: 0 var(--s5); }
+.home-foot nav a { padding-block: var(--s1); }
+
+@media (max-width: 960px) {
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .hero-text { max-width: 38rem; }
+  .visit-steps > li { grid-template-columns: 96px minmax(0, 1fr); }
+  .visit-steps > li > :nth-child(3) { grid-column: 2; max-width: 27rem; }
+  .owner { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 680px) {
+  .head-start { display: none; }
+  .hero { padding-inline: var(--s5); }
+  .hero-queue { margin-inline: calc(-1 * var(--s3)); }
+  .hero-actions .btn { flex: 1 1 100%; }
+  .questions { grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+  .visit-steps > li { grid-template-columns: 64px minmax(0, 1fr); gap: var(--s4); }
+  .visit-steps > li > .ticket { --notch: 6px; width: 64px; height: 56px; font-size: 28px; }
+  .visit-steps > li > .ticket[data-status='scheduled'] { font-size: 18px; }
+  .visit-steps > li:not(:last-child)::before { left: 31px; top: 64px; }
+  .visit-steps > li > div:nth-child(2) { padding-top: 0; }
+  .visit-steps .shot, .visit-steps .paper { padding: var(--s4); }
+  .shot-tokens { gap: var(--s2); }
+  .shot-tokens .ticket { --notch: 7px; height: 72px; font-size: 36px; }
+  .shot-tokens .wait { padding-inline: 5px; font-size: .75rem; }
+}

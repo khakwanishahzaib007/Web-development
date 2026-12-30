@@ -65,6 +65,28 @@ test('sign-up refuses taken addresses and emails, weak passwords and odd input',
   await closed.close();
 });
 
+test('the front page greets visitors where clinics can register, and nobody else', async (t) => {
+  const page = await app.client().get('/');
+  assert.equal(page.status, 200);
+  assert.match(page.body, /href="\/signup">Start free trial/);
+  assert.match(page.body, /<link rel="canonical" href="https:\/\/clinic\.test\/">/);
+  assert.doesNotMatch(page.body, /{{|demo clinic/i, 'nothing is left unfilled, and no demo is offered without one');
+  assert.equal((await fetch(`${app.origin}/social.png`)).headers.get('content-type'), 'image/png');
+
+  const desk = await app.desk();
+  const signedIn = await fetch(app.origin, { headers: { cookie: desk.cookie() }, redirect: 'manual' });
+  assert.equal(signedIn.status, 302);
+  assert.equal(signedIn.headers.get('location'), '/today');
+  assert.match(signedIn.headers.get('cache-control'), /private/, 'a shared cache must not hand this answer to a visitor');
+
+  const closed = await startApp({ signupsOpen: false });
+  t.after(() => closed.close());
+  assert.match((await closed.client().get('/')).body, /<div id="app"/, 'the app itself, which asks to sign in');
+  const linked = await startApp({ config: { demoUrl: 'https://demo.test/?a=1&b="2"' } });
+  t.after(() => linked.close());
+  assert.match((await linked.client().get('/')).body, /href="https:\/\/demo\.test\/\?a=1&amp;b=&quot;2&quot;">Try the demo clinic/);
+});
+
 test('an invitation works once, and a reset signs out old sessions', async () => {
   const owner = await newClinic(4);
   const { user, link } = (await owner.post('/api/admin/staff', doctorForm(4))).body;

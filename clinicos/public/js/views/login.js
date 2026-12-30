@@ -5,7 +5,7 @@ import { currencies, timezones } from '../locale.js';
 import { field, input, select } from '../ui.js';
 
 const ROLE = { owner: 'Owner', doctor: 'Doctor', receptionist: 'Reception' };
-const brand = () => h('div', { class: 'brand' }, h('span', { class: 'ticket', data: { status: 'in_consultation' }, 'aria-hidden': 'true' }, icon('plus')), 'ClinicOS');
+const brand = () => h('a', { class: 'brand', href: '/', target: '_self' }, h('span', { class: 'ticket', data: { status: 'in_consultation' }, 'aria-hidden': 'true' }, icon('plus')), 'ClinicOS');
 const frame = (root, title, ...content) => replace(root, h('main', { class: 'login' }, h('div', { class: 'login-panel' }, brand(), h('div', { class: 'panel login-card' }, h('h1', null, title), content))));
 
 export async function loginView(root, onSignedIn) {
