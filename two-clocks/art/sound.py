@@ -53,8 +53,9 @@ ROWS = {
     'steps': (2, .5, [.71, 1.43, 2.19, 2.90, 3.72, 4.34], 'Slow footsteps of light leather shoes on an old wooden floor'),
 }
 
-# What is read aloud is written in src/core/story.js. Clara: "Emma", the gardener: "Martyn Stewart", the narrator: "Harcourt".
-VOICES = {'say_note': 1, 'say_photo': 1, 'say_seed': 2, 'say_letter': 2, 'say_ledger': 1, 'say_intro': 1, 'say_end1': 2, 'say_end2': 1}
+# What is read aloud is written in src/core/story.js, with dates spelled out the British way ("ninth of February").
+# Clara: "Emma", the gardener: "Martyn Stewart", the narrator: "Harcourt".
+VOICES = {'say_note': 1, 'say_photo': 1, 'say_seed': 2, 'say_letter': 2, 'say_ledger': 3, 'say_intro': 3, 'say_end1': 2, 'say_end2': 1}
 
 MUSIC = {
     'music_1926': (1, 'Quiet mystery underscore: sparse solo felt piano, a warm solo cello underneath, minor key, 56 bpm'),
