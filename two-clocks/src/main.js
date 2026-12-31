@@ -7,6 +7,7 @@ import { makePicture } from './world/picture.js';
 import { makePlayer } from './world/player.js';
 import { SPOTS, TRUNK } from './world/garden.js';
 import { DIAL, WINDOWS, loadRoom } from './world/room.js';
+import { PLACES, makeSound } from './world/sound.js';
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -41,7 +42,9 @@ let playing = false;
 let bed = 'fire';                                  // which window is open
 let turning = null;                                // the minutes shown while a hand is being dragged
 
-const ui = makeUI(document.querySelector('#ui'), { onBegin: start, onTravel: travel, onHint: () => act({ type: 'hint' }), onStepBack: stepBack });
+const ui = makeUI(document.querySelector('#ui'), { onBegin: start, onTravel: travel, onHint: () => act({ type: 'hint' }), onStepBack: stepBack, onSound: switchSound });
+const sound = makeSound(import.meta.env.BASE_URL, { light: phone });
+ui.sound(sound.on);
 const other = () => YEARS.find((y) => y !== year);
 
 let renderer;
@@ -78,6 +81,7 @@ async function boot() {
   renderer.setAnimationLoop(frame);
   ui.loading(0, '2026');
   loadOther();
+  sound.load();
 }
 
 async function loadOther() {
@@ -96,7 +100,33 @@ async function loadOther() {
   }
 }
 
-function start() { playing = true; ui.start(); show(); }
+function start() {
+  playing = true;
+  ui.start();
+  show();
+  sound.begin();
+  if (sound.on) tellIntro();
+}
+
+/** The opening is read aloud, with the words below the picture. Using anything ends it. */
+let telling = [];
+function tellIntro() {
+  sound.say('say_intro', 1.2);
+  telling = [setTimeout(() => ui.say(text.intro[0], 14.6), 1200), setTimeout(() => ui.say(text.intro[1], 9), 16900)];
+}
+function endIntro() {
+  if (!telling.length) return;
+  telling.forEach(clearTimeout);
+  telling = [];
+  sound.hush();
+  ui.unsay();
+}
+
+function switchSound() {
+  sound.setOn(!sound.on);
+  ui.sound(sound.on);
+  if (!sound.on) { telling.forEach(clearTimeout); telling = []; } else if (playing) sound.begin();
+}
 
 // ---------- the game ----------
 
@@ -104,9 +134,17 @@ function act(action) {
   const before = state;
   state = play(state, action);
   if (state === before) return;
+  if (action.type === 'setClock' && Math.floor(state.clocks[year] / 5) !== Math.floor(before.clocks[year] / 5)) sound.once('ratchet', { at: PLACES.clock, volume: 0.7, rate: 0.95 + Math.random() * 0.1 });
   if (state.mission !== before.mission) {
     for (const r of Object.values(rooms)) r.strike();
-    setTimeout(() => { stepBack(); ui.showEnd(before.mission); }, 1700);
+    const first = before.mission === 'clock';
+    if (first) { sound.once('thunder', { volume: 0.6 }); sound.strikeFour(); }
+    sound.ending(first ? 7.5 : 1.6);
+    setTimeout(() => {
+      stepBack();
+      sound.say(first ? 'say_end1' : 'say_end2', first ? 1.4 : 2.6);
+      ui.showEnd(before.mission, () => { sound.hush(); if (first && year === '1926') sound.once('drop', { at: PLACES.packet, volume: 0.9, delay: 0.5 }); });
+    }, 1700);
   }
   show();
 }
@@ -127,6 +165,7 @@ function travel() {
   const next = other();
   if (!rooms[next] || picture.changing) return;
   picture.swap(rooms[next].scene, next === '1926');
+  sound.once('change', { volume: 0.8 });
   year = next;
   renderer.toneMappingExposure = rooms[year].settings.exposure;
   player.setYear(year);
@@ -141,7 +180,8 @@ function lookOut(which) {
   const earth = SPOTS[bed];
   THINGS.earth.at.copy(earth);
   boxes.earth.set(earth.clone().subScalar(0.3), earth.clone().addScalar(0.3));
-  for (const r of Object.values(rooms)) r.open(bed, true);
+  const moved = Object.values(rooms).map((r) => r.open(bed, true));
+  if (moved.some(Boolean)) sound.once('window_up', { at: PLACES.window[bed], volume: 0.7 });
   const tall = camera.aspect < 0.8;
   const tree = year === '2026' && bed === 'fire' && state.seed === 'fire';
   if (tree) player.stepTo('window', v(tall ? 1.75 : 2.05, 1.56, z + 0.12), v(TRUNK.x, 1.72, TRUNK.z + 0.1), tall ? 66 : 58, [], []);
@@ -156,8 +196,16 @@ const earthNow = () => (state.seed === bed ? (bed === 'desk' && state.mission ==
 
 function dig() {
   const now = earthNow();
-  if (now === 'plant') { act({ type: 'plant', bed }); ui.say(bed === 'fire' ? text.planted : text.plantedCold, 7); if (bed === 'fire') for (const r of Object.values(rooms)) r.strike(); }
-  else if (now === 'digUp') { act({ type: 'digUp' }); ui.say(text.dugUp); }
+  if (now === 'plant') {
+    act({ type: 'plant', bed });
+    sound.once('soil', { volume: 0.9 });
+    ui.say(bed === 'fire' ? text.planted : text.plantedCold, 7);
+    if (bed === 'fire') {
+      for (const r of Object.values(rooms)) r.strike();
+      sound.once('thunder', { volume: 0.5, delay: 0.4 });
+      sound.once('creak', { volume: 0.7, delay: 1.9 });
+    }
+  } else if (now === 'digUp') { act({ type: 'digUp' }); sound.once('dig', { volume: 0.9 }); ui.say(text.dugUp); }
   else ui.say(looks[1926][now === 'planted' ? 'planted' : 'earth']);
 }
 
@@ -165,35 +213,56 @@ function climb() {
   const z = WINDOWS.fire;
   const tall = camera.aspect < 0.8;
   player.stepTo('tree', v(3.85, 3.1, -1.15), SPOTS.tin.clone().add(v(0.04, tall ? -0.02 : 0.02, 0)), tall ? 52 : 44, [v(2.6, 1.5, z), v(3.12, 1.55, z), v(3.45, 2.45, -1.22)]);
+  sound.once('climb', { volume: 0.8, delay: 0.7 });
   show();
   ui.say(text.climbed, 6);
 }
 
+/** Opens a sheet of paper and reads it aloud. */
+function read(clue, image, voice, { delay = 0.9, onClosed } = {}) {
+  sound.once('paper', { volume: 0.7, delay: Math.max(0, delay - 0.9) });
+  sound.say(voice, delay);
+  ui.showPaper(clue, image, () => { sound.hush(); onClosed?.(); });
+}
+
 function use(name) {
+  endIntro();
   if (name === 'clock') {
     // On a narrow screen, stand further back so the whole dial fits.
     const away = camera.aspect < 0.8 ? 1.0 : 0.72;
     player.stepTo('clock', v(DIAL.x + away, DIAL.y + 0.02, 0.04), DIAL, 42);
     show();
     if (state.mission === 'clock') ui.say(text.clockHelp);
-  } else if (name === 'note') { find('note'); ui.showPaper('note', 'note'); }
-  else if (name === 'ledger') { find('ledger'); ui.showPaper('ledger', 'ledger'); }
-  else if (name === 'packet') { act({ type: 'takeSeed' }); ui.showPaper('seed', 'packet'); }
+  } else if (name === 'note') { find('note'); read('note', 'note', 'say_note'); }
+  else if (name === 'ledger') { find('ledger'); read('ledger', 'ledger', 'say_ledger'); }
+  else if (name === 'packet') { act({ type: 'takeSeed' }); read('seed', 'packet', 'say_seed'); }
   else if (name === 'window') lookOut('fire');
   else if (name === 'windowDesk') lookOut('desk');
   else if (name === 'earth') dig();
   else if (name === 'tree') climb();
-  else if (name === 'tin') { if (state.mission === 'seed') ui.showPaper('lowerHalf', 'half', () => act({ type: 'openTin' })); else ui.showPaper('lowerHalf', 'half'); }
+  else if (name === 'tin') {
+    sound.once('tin', { volume: 0.7 });
+    read('lowerHalf', 'half', 'say_letter', { delay: 2.6, onClosed: () => { if (state.mission === 'seed') act({ type: 'openTin' }); } });
+  }
   else if (name === 'emptyFrame') { act({ type: 'find', clue: name }); ui.say(clues[name].body, 7); }
-  else if (name === 'photo') ui.showPhoto(() => act({ type: 'find', clue: 'photo' }));
-  else ui.say(looks[year][name], 6);
+  else if (name === 'photo') ui.showPhoto(() => act({ type: 'find', clue: 'photo' }), (turned) => { sound.once('card', { volume: 0.8 }); if (turned) sound.say('say_photo', 0.7); else sound.hush(); }, () => sound.hush());
+  else {
+    if (name === 'door' || name === 'desk') sound.once('locked', { at: PLACES[name === 'door' ? 'door' : 'chest'], volume: 0.9, rate: name === 'door' ? 1 : 1.18 });
+    ui.say(looks[year][name], 6);
+  }
 }
 
 function stepBack() {
   turning = null;
   player.stepBack();
   ui.near(null);
-  setTimeout(() => { if (!player.close) for (const r of Object.values(rooms)) for (const w of Object.keys(WINDOWS)) r.open(w, false); }, player.close === 'tree' ? 6500 : 2600);
+  setTimeout(() => {
+    if (player.close) return;
+    for (const w of Object.keys(WINDOWS)) {
+      const moved = Object.values(rooms).map((r) => r.open(w, false));
+      if (moved.some(Boolean)) sound.once('window_down', { at: PLACES.window[w], volume: 0.7 });
+    }
+  }, player.close === 'tree' ? 6500 : 2600);
 }
 
 // ---------- taps ----------
@@ -248,6 +317,7 @@ window.addEventListener('keydown', (e) => {
   settle = setTimeout(() => act({ type: 'releaseClock' }), 900);
 });
 let settle;
+window.addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) switchSound(); });
 
 // ---------- markers ----------
 
@@ -312,6 +382,7 @@ function frame(now) {
   player.update(dt);
   rooms[year].update(dt);
   rooms[year].lookOutside();
+  sound.update(dt, camera, { year, ...rooms[year].openWindow(), out: THREE.MathUtils.smoothstep(camera.position.x, 2.6, 3.05), woken: state.finished.includes('clock'), elm: year === '2026' && state.seed === 'fire', walking: playing && !player.close && !player.gliding });
   picture.render(dt);
   placeMarkers(window.innerWidth, window.innerHeight);
 }
@@ -319,5 +390,5 @@ function frame(now) {
 if (renderer) boot();
 
 if (import.meta.env.DEV) {
-  window.game = { get state() { return state; }, get year() { return year; }, get player() { return player; }, get camera() { return camera; }, get rooms() { return rooms; }, get picture() { return picture; }, renderer, travel, act, use, start, v, hold: (s) => { steady = true; sharp = s; resize(); } };
+  window.game = { get state() { return state; }, get year() { return year; }, get player() { return player; }, get camera() { return camera; }, get rooms() { return rooms; }, get picture() { return picture; }, renderer, sound, travel, act, use, start, v, hold: (s) => { steady = true; sharp = s; resize(); } };
 }

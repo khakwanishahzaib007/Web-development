@@ -24,6 +24,7 @@ export const text = {
   retry: 'Try again',
   lost: 'The graphics of this device stopped. Close other tabs and apps, then try again.',
   waiting: { 1926: '1926 is still loading', 2026: '2026 is still loading' },
+  sound: { true: 'Sound: on', false: 'Sound: off' },
   turnOver: 'Turn it over',
   stepBack: 'Step back',
   clockHelp: 'Drag the long hand to set the hour.',

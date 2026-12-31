@@ -40,6 +40,7 @@ A demo that looks good only in screenshots. A puzzle that needs luck. Text that 
 ## Decisions made by the builder
 - three.js and Vite; its own folder, `two-clocks/`. Scene scripts in `two-clocks/art/`, so every model can be rebuilt.
 - The garden is its own scene with light stored in the corners of the models. It is drawn first, into a picture, which the wet panes bend and an open window shows as it is. It is drawn only when a window is in view.
+- Sound comes from places in the room: the fire, the clock, the open window. The stopped clock of 1926 is silent until Mission 1 is solved, while 2026 hears it faintly. Letters are read aloud and all words stay on screen, so the game can be played without sound. Sound loads after the pictures and can be switched off; the choice is remembered.
 - Only CC0 or similarly free assets, listed in `CREDITS.md`.
 - The same room geometry in both years, with different objects, wear and light.
 - Milestone 1 is the room in both years with Mission 1 playable alone. The player judges the look before Missions 2 to 4, sound and online play are added.

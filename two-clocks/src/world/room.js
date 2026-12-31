@@ -212,12 +212,24 @@ export async function loadRoom(year, renderer, camera, { light: small, onShare =
     if (out || seen.length) outside.render(camera);
   }
 
+  /** Slides a window up or down. Says whether it had to move. */
+  function open(name, on) {
+    const moves = sashes[name].wanted !== (on ? 1 : 0);
+    sashes[name].wanted = on ? 1 : 0;
+    return moves;
+  }
+  /** The window that stands open widest, for the sound of the rain. */
+  function openWindow() {
+    const [name, s] = Object.entries(sashes).reduce((a, b) => (b[1].open > a[1].open ? b : a));
+    return { window: name, open: s.open };
+  }
+
   function show(state) {
     if (parts.hot_packet) parts.hot_packet.visible = state.mission === 'seed' && !state.seed;
     outside.show(state);
   }
 
-  return { year, scene, parts, light, settings, setClock, show, lookOutside, open: (name, on) => { sashes[name].wanted = on ? 1 : 0; }, update, sharpen: mirror.sharpen, strike: () => { flash = 1; } };
+  return { year, scene, parts, light, settings, setClock, show, lookOutside, open, openWindow, update, sharpen: mirror.sharpen, strike: () => { flash = 1; } };
 }
 
 function topName(o, stop) {

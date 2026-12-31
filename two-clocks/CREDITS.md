@@ -17,6 +17,10 @@ The room itself, the books, the curtains, the dust sheet, the wallpaper, the rug
 - [IM Fell DW Pica](https://fontsource.org/fonts/im-fell-dw-pica) and [Cormorant Garamond](https://fontsource.org/fonts/cormorant-garamond) (SIL Open Font License 1.1), on screen
 - [La Belle Aurore](https://fontsource.org/fonts/la-belle-aurore) (SIL Open Font License 1.1) and [Homemade Apple](https://fontsource.org/fonts/homemade-apple) (Apache 2.0), for handwriting in the pictures
 
+## Sound, music and voices
+
+Made for this game with [ElevenLabs](https://elevenlabs.io). Clara is read by the voice "Emma", the gardener by "Martyn Stewart" and the narrator by "Harcourt". The voices are computer-generated.
+
 ## Software
 
 - [three.js](https://threejs.org) (MIT), with the Basis Universal transcoder (Apache 2.0)
