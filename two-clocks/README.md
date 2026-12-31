@@ -4,6 +4,12 @@ A story mystery played in a real-time 3D room that exists in two years at once: 
 
 **Status:** Missions 1 and 2, "Wake the clock" and "Plant the seed", can be played alone in both years. Missions 3 and 4, sound, and playing with a friend are still to come. The plan is in [`docs/superpowers/specs`](../docs/superpowers/specs/2026-12-31-two-clocks-design.md).
 
+## Play it online
+
+**https://two-clocks-one.vercel.app** (the first visit downloads about 50 MB)
+
+It runs in the Vercel project `two-clocks`. That project is not connected to GitHub, so a push does not change the live game: each version is published by hand from one exact commit.
+
 ## Play it on your computer
 
 ```bash
