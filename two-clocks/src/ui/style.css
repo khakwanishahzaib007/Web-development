@@ -65,6 +65,8 @@ dialog::backdrop { background: rgb(6 5 4 / .72); }
 .close-up h2, .journal h2 { font-size: 1.875rem; margin-bottom: 10px; }
 .words { white-space: pre-line; font-size: 1.25rem; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+/* The buttons stay in reach while a long text scrolls behind them. */
+dialog .row { position: sticky; bottom: calc(-1 * clamp(18px, 3vw, 34px)); margin-bottom: calc(-1 * clamp(18px, 3vw, 34px)); padding: 14px 0; background: linear-gradient(to top, #16110d 82%, transparent); }
 .card { perspective: 1400px; }
 .card div { display: grid; transform-style: preserve-3d; transition: transform .8s cubic-bezier(.3, .1, .2, 1); }
 .card img { grid-area: 1 / 1; backface-visibility: hidden; }

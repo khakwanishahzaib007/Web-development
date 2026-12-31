@@ -30,7 +30,7 @@ export function makePicture(renderer, scene, camera, { light }) {
   const change = new YearChange();
   const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 0.9, luminanceSmoothing: 0.4, intensity: 0.75, radius: 0.72, levels: light ? 5 : 7 });
   const grain = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY });
-  grain.blendMode.opacity.value = 0.09;
+  grain.blendMode.opacity.value = 0.05;
   composer.addPass(room);
   composer.addPass(new EffectPass(camera, change, bloom, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new BrightnessContrastEffect({ brightness: 0.0, contrast: 0.02 }), new VignetteEffect({ offset: 0.28, darkness: 0.55 }), grain));
   if (light) composer.addPass(new EffectPass(camera, new SMAAEffect()));

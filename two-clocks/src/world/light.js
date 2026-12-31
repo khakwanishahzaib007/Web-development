@@ -28,8 +28,16 @@ vec3 roomReflection( vec3 viewDir, vec3 n, float rough ) {
 const maps = /* glsl */`
 #if defined( RE_IndirectDiffuse )
 {
-	vec3 still = texture2D( lightMap, vLightMapUv ).rgb * uStill;
-	vec3 fire = texture2D( uFlickerMap, vLightMapUv ).rgb * uFlicker;
+	// Always the full-size picture: smaller ones would mix in the light of whatever is stored next to it.
+	vec3 still = textureLod( lightMap, vLightMapUv, 0.0 ).rgb * uStill;
+	vec3 fire = textureLod( uFlickerMap, vLightMapUv, 0.0 ).rgb * uFlicker;
+
+	#ifdef CLOTH
+		// Where cloth folds over, the hidden side was stored as black. Borrow the light around it,
+		// from a fixed blur so that it works at any sharpness.
+		still = max( still, textureLod( lightMap, vLightMapUv, 6.0 ).rgb * uStill * 0.95 );
+		fire = max( fire, textureLod( uFlickerMap, vLightMapUv, 6.0 ).rgb * uFlicker * 0.95 );
+	#endif
 
 	// The grain of a surface shows most where light crosses it at a low angle.
 	vec3 flatN = normalize( vNormal ) * ( gl_FrontFacing ? 1.0 : - 1.0 );
@@ -76,11 +84,11 @@ export function makeLight(year, lamps) {
     uRoomEye: { value: ROOM.eye },
   };
 
-  function apply(material, still, flicker) {
+  function apply(material, still, flicker, cloth) {
     material.lightMap = still;
     material.envMapIntensity = 1;
     const mine = { uFlickerMap: { value: flicker } };
-    material.defines = { ...material.defines, LAMPS: count };
+    material.defines = { ...material.defines, LAMPS: count, ...(cloth && { CLOTH: 1 }) };
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms, mine);
       shader.vertexShader = shader.vertexShader

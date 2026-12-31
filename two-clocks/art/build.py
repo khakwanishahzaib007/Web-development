@@ -1004,6 +1004,42 @@ def join(objects, name):
     return objects[0]
 
 
+def sharing(objects, size=2048):
+    """Faces that lie on top of another face in the light picture, as {object: polygons}, and how many spots they share."""
+    owner = np.full((size, size), False)
+    spots, faces = 0, {}
+    for o in objects:
+        me = o.data
+        me.calc_loop_triangles()
+        n = len(me.loop_triangles)
+        loops, polygon = np.empty(n * 3, np.int32), np.empty(n, np.int32)
+        me.loop_triangles.foreach_get('loops', loops)
+        me.loop_triangles.foreach_get('polygon_index', polygon)
+        uv = np.empty(len(me.loops) * 2, np.float32)
+        me.uv_layers['LM'].data.foreach_get('uv', uv)
+        corners = uv.reshape(-1, 2)[loops].reshape(-1, 3, 2).astype(np.float64) * size
+        low = np.clip(np.floor(corners.min(1)).astype(int), 0, size)
+        high = np.clip(np.ceil(corners.max(1)).astype(int), 0, size)
+        found = set()
+        for i in np.where((high > low).all(1))[0]:
+            (x0, y0), (x1, y1), (a, b, c) = low[i], high[i], corners[i]
+            area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+            if abs(area) < 1e-9:
+                continue
+            x, y = np.arange(x0, x1) + .5 - a[0], (np.arange(y0, y1) + .5 - a[1])[:, None]
+            u, v = (x * (c[1] - a[1]) - y * (c[0] - a[0])) / area, ((b[0] - a[0]) * y - (b[1] - a[1]) * x) / area
+            inside = (u > .02) & (v > .02) & (u + v < .98)
+            part = owner[y0:y1, x0:x1]
+            both = int((part & inside).sum())
+            if both:
+                spots += both
+                found.add(int(polygon[i]))
+            part |= inside
+        if found:
+            faces[o] = found
+    return faces, spots
+
+
 def unwrap_for_light(objects):
     """A second set of texture coordinates, where every surface has its own place in the light picture."""
     bpy.ops.object.select_all(action='DESELECT')
@@ -1013,12 +1049,38 @@ def unwrap_for_light(objects):
         me.uv_layers.active = layer
         o.select_set(True)
     bpy.context.view_layer.objects.active = objects[0]
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.select_all(action='SELECT')
-    bpy.ops.uv.average_islands_scale()
-    bpy.ops.uv.pack_islands(rotate=True, rotate_method='CARDINAL', scale=True, margin_method='FRACTION', margin=.0009, shape_method='AABB')
-    bpy.ops.object.mode_set(mode='OBJECT')
+    for attempt in range(10):
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.uv.select_all(action='SELECT')
+        bpy.ops.uv.average_islands_scale()
+        # No turning: with it, Blender's packer leaves some pieces on top of others.
+        bpy.ops.uv.pack_islands(rotate=False, scale=True, margin_method='FRACTION', margin=.0009, shape_method='AABB')
+        bpy.ops.object.mode_set(mode='OBJECT')
+        faces, spots = sharing(objects)
+        print('light picture, attempt', attempt, 'shared spots', spots, 'faces', sum(map(len, faces.values())), flush=True)
+        if spots < 40:
+            return
+        # Scans reuse parts of their picture, so some faces start out on top of others. Cut those free and pack again.
+        for o, found in faces.items():
+            data = o.data.uv_layers['LM'].data
+            for n, i in enumerate(sorted(found)):
+                face = o.data.polygons[i]
+                flat = face.normal.to_track_quat('Z', 'Y').inverted()
+                for loop, corner in zip(face.loop_indices, face.vertices):
+                    if attempt < 2:
+                        data[loop].uv.x += 3 + attempt
+                    else:                                   # the last few are laid out flat, each as a piece of its own
+                        q = flat @ (o.data.vertices[corner].co - face.center)
+                        data[loop].uv = (q.x + 20 + 5 * attempt, q.y + 5 * n)
+    raise SystemExit(f'{spots} spots of the light picture are still shared')
+
+
+def layout():
+    """Only checks that every surface finds its own place in the light picture."""
+    shell, furniture = ([o for o in parts if o['group'] == g] for g in ('shell', 'furniture'))
+    unwrap_for_light([join(shell, 'shell')])
+    unwrap_for_light([join(furniture, 'furniture'), *movable])
 
 
 def export():
@@ -1082,4 +1144,4 @@ shelf_books.finish()
 furnish_both()
 (furnish_2026 if OLD else furnish_1926)()
 (light_2026 if OLD else light_1926)()
-(preview if MODE == 'preview' else export)()
+{'preview': preview, 'layout': layout, 'export': export}[MODE]()

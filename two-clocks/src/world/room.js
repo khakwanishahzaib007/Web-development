@@ -25,19 +25,19 @@ export const YEAR = {
       { at: [0, 1.55, -2.72], power: 0.5, colour: [1, 0.5, 0.17], fire: true },
     ],
     pane: { bright: 0.9, wet: 1 },
-    dust: { count: 160, colour: [0.5, 0.3, 0.14], focus: [v(0, 0.5, -2.6), v(0, 1.4, 0.6)], reach: 1.3, size: 5 },
+    dust: { count: 130, colour: [0.22, 0.13, 0.06], focus: [v(0, 0.5, -2.6), v(0, 1.4, 0.6)], reach: 1.3, size: 3.2 },
     // Solid furniture, as [x from, x to, z from, z to].
     solid: [[-2.8, -2.4, -3.2, 3.2], [-0.98, 0.98, -3.2, -2.42], [1.98, 2.8, 0.38, 1.92], [0.45, 2.25, 2.1, 3.2], [1.3, 2.55, -3.2, -2.6], [-1.65, -0.62, -2.0, -0.95], [-0.9, 0.05, -1.0, -0.28], [-1.98, -1.46, -1.24, -0.72], [1.15, 1.86, 0.7, 1.42]],
   },
   2026: {
-    still: 1, flicker: 1, exposure: 3.0, warm: false,
+    still: 0.62, flicker: 4.5, exposure: 3.0, warm: false,
     lamps: [
       { at: [3.0, 1.95, 1.15], power: 2.2, colour: [0.62, 0.78, 1] },
       { at: [3.0, 1.95, -1.35], power: 2.2, colour: [0.62, 0.78, 1] },
       { at: [2.0, 1.04, 1.43], power: 0.8, colour: [1, 0.84, 0.62], fire: true },
     ],
     pane: { bright: 1.15, wet: 1 },
-    dust: { count: 420, colour: [0.55, 0.47, 0.36], focus: [v(2.0, 1.04, 1.43), v(-2.5, 1.62, 0)], reach: 0.85, size: 6 },
+    dust: { count: 420, colour: [0.3, 0.26, 0.2], focus: [v(2.0, 1.04, 1.43), v(-2.5, 1.62, 0)], reach: 0.85, size: 3.6 },
     solid: [[-2.8, -2.4, -3.2, 3.2], [-0.98, 0.98, -3.2, -2.42], [1.98, 2.8, 0.38, 1.92], [0.45, 2.25, 2.1, 3.2], [1.3, 2.55, -3.2, -2.6], [-1.8, -0.5, -2.1, -0.8], [-0.75, 0.45, 2.05, 3.2], [0.75, 1.48, 0.28, 1.0], [2.2, 2.8, -2.75, -1.95]],
   },
 };
@@ -87,7 +87,7 @@ export async function loadRoom(year, renderer, { light: small }) {
     const key = `${group}:${o.material.uuid}`;
     if (!made.has(key)) {
       const m = o.material.clone();
-      light.apply(m, lightMaps[`${group}_still`], lightMaps[`${group}_flicker`]);
+      light.apply(m, lightMaps[`${group}_still`], lightMaps[`${group}_flicker`], ['sheet', 'velvet'].includes(o.material.name));
       m.userData.group = group;
       for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = anisotropy;
       made.set(key, m);
@@ -105,10 +105,10 @@ export async function loadRoom(year, renderer, { light: small }) {
     m.onBeforeCompile = (shader, r) => {
       compile(shader, r);
       shader.fragmentShader = shader.fragmentShader
-        .replace('vLightMapUv ).rgb * uStill', `vLightMapUv ).rgb * uStill * ${a.toFixed(4)}`)
-        .replace('vLightMapUv ).rgb * uFlicker', `vLightMapUv ).rgb * uFlicker * ${b.toFixed(4)}`);
+        .replaceAll(').rgb * uStill', `).rgb * uStill * ${a.toFixed(4)}`)
+        .replaceAll(').rgb * uFlicker', `).rgb * uFlicker * ${b.toFixed(4)}`);
     };
-    m.customProgramCacheKey = () => `room-${year}-${g}`;
+    m.customProgramCacheKey = () => `room-${year}-${g}-${m.defines.CLOTH ?? 0}`;
   }
 
   const paneMaterials = [];
@@ -176,7 +176,7 @@ export async function loadRoom(year, renderer, { light: small }) {
     for (const m of paneMaterials) m.uniforms.uFlash.value = bolt * 7;
   }
 
-  return { year, scene, parts, light, settings, setClock, update, strike: () => { flash = 1; } };
+  return { year, scene, parts, light, settings, setClock, update, sharpen: mirror.sharpen, strike: () => { flash = 1; } };
 }
 
 function topName(o, stop) {

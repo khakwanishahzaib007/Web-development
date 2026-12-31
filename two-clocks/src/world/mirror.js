@@ -31,13 +31,17 @@ export function trueMirror(glass, { width, samples, old }) {
           float edge = max( abs( vP.x ) / uSize.x, abs( vP.y ) / uSize.y ) * 2.0;       // silver goes dark from the rim inwards
           float rot = 0.6 * n( vP * 22.0 ) + 0.4 * n( vP * 70.0 );
           float worn = smoothstep( 1.12 - 0.34 * uOld, 1.32 - 0.2 * uOld, edge + 0.42 * rot );
-          float dust = uOld * ( 0.25 + 0.35 * n( vP * 9.0 ) );
+          float dust = uOld * ( 0.12 + 0.2 * n( vP * 14.0 + 3.0 * n( vP * 5.0 ) ) + 0.14 * n( vP * 60.0 ) );
           vec3 c = mix( room, vec3( 0.012, 0.010, 0.007 ), worn * 0.9 );
-          gl_FragColor = vec4( mix( c, vec3( 0.045, 0.05, 0.052 ), dust ), 1.0 );
+          gl_FragColor = vec4( mix( c, vec3( 0.03, 0.034, 0.035 ), dust ), 1.0 );
         }`,
     },
   });
   mirror.position.copy(middle);
-  mirror.position.z += 0.002;
+  mirror.position.z += 0.009;                     // clear of the scanned glass, which would block the view
+
+  const { width: fullWidth, height: fullHeight } = mirror.getRenderTarget();
+  /** Follows the sharpness of the picture, or a slow machine would gain nothing from lowering it. */
+  mirror.sharpen = (share) => mirror.getRenderTarget().setSize(Math.max(64, Math.round(fullWidth * share)), Math.max(64, Math.round(fullHeight * share)));
   return mirror;
 }

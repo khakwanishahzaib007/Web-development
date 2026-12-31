@@ -68,6 +68,7 @@ async function loadOther() {
   try {
     rooms[2026] = await loadRoom('2026', renderer, { light: phone });
     rooms[2026].setClock(state.clocks[2026]);
+    rooms[2026].sharpen(sharp / sharpest);
     show();
   } catch (error) {
     console.error(error);
@@ -209,13 +210,15 @@ function placeMarkers(w, h) {
 
 // ---------- drawing ----------
 
-let sharp = Math.min(window.devicePixelRatio, phone ? 1.5 : 2);
+const sharpest = Math.min(window.devicePixelRatio, phone ? 1.5 : 2);
+let sharp = sharpest;
 function resize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
   renderer.setPixelRatio(sharp);
   renderer.setSize(w, h, false);
   picture.resize(w, h);
+  for (const r of Object.values(rooms)) r.sharpen(sharp / sharpest);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }

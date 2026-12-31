@@ -12,10 +12,10 @@ Everything from [Poly Haven](https://polyhaven.com/license) is in the public dom
 
 The room itself, the books, the curtains, the dust sheet, the wallpaper, the rug, Clara's note and the photograph were made for this game by the scripts in `art/`.
 
-## Lettering: SIL Open Font License 1.1
+## Lettering
 
-- [IM Fell DW Pica](https://fontsource.org/fonts/im-fell-dw-pica) and [Cormorant Garamond](https://fontsource.org/fonts/cormorant-garamond), on screen
-- [La Belle Aurore](https://fontsource.org/fonts/la-belle-aurore) and [Homemade Apple](https://fontsource.org/fonts/homemade-apple), for handwriting in the pictures
+- [IM Fell DW Pica](https://fontsource.org/fonts/im-fell-dw-pica) and [Cormorant Garamond](https://fontsource.org/fonts/cormorant-garamond) (SIL Open Font License 1.1), on screen
+- [La Belle Aurore](https://fontsource.org/fonts/la-belle-aurore) (SIL Open Font License 1.1) and [Homemade Apple](https://fontsource.org/fonts/homemade-apple) (Apache 2.0), for handwriting in the pictures
 
 ## Software
 

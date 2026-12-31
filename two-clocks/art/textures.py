@@ -237,7 +237,7 @@ def paper(name, size, lines, font, tone='d9c79d', spacing=1.5, ink=(38, 30, 46),
 
 
 def papers():
-    paper('note', (820, 1024), ['Iris,', '', 'If the clocks have stopped,', 'do not be frightened. Set ours', 'to the hour we met, and have', 'her do the same. Then the', 'house will listen.', '', 'I have taken the photograph', 'with me, in case I forget.', '', '                              C.'], ('hand.ttf', 52), spacing=1.45, top=.07)
+    paper('note', (820, 1024), ['Iris,', '', 'If the clocks have stopped,', 'do not be frightened. Set ours', 'to the hour we met, and have', 'her do the same. Then the', 'house will listen.', '', 'I have taken the photograph', 'with me, in case I forget.', '', '                  C.'], ('hand.ttf', 52), spacing=1.45, top=.07)
     paper('photo_back', (820, 1024), ['Iris and Clara,', 'the day we met.', '', 'Twenty past four,', 'by the study clock.'], ('hand.ttf', 74), 'c7b68f', ink=(70, 48, 36), top=.2)
     paper('letter', (820, 1024), ['My dear Father,', '', 'You asked what I hear in the', 'study at night. It is only', 'somebody walking. She is quite', 'kind. She does not know that', 'I can hear her.', '', 'I think she is waiting for the', 'clock, as I am.'], ('hand2.ttf', 34), spacing=2.0, top=.08)
 
