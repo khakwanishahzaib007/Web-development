@@ -67,8 +67,17 @@ export function makeUI(root, { onBegin, onTravel, onHint, onStepBack }) {
     open('journal', el('h2', {}, text.journal), items.length ? el('ul', {}, ...items) : el('p', {}, text.journalEmpty), el('div.row', {}, closer()));
   }
 
+  let arrived = 0;                                // how much of the other year is here, from 0 to 1
+  const waiting = (year) => `${text.waiting[year]}: ${Math.floor(arrived * 100)}%`;
+
   return {
     say,
+    /** Before the start this is the first year, afterwards the other one. */
+    loading(share, year) {
+      arrived = share;
+      if (!year) begin.textContent = `${text.loading}: ${Math.floor(share * 100)}%`;
+      else if (travel.disabled) travel.textContent = waiting(year);
+    },
     ready() { begin.disabled = false; begin.textContent = text.begin; },
     failed(words, retry) {
       begin.disabled = !retry;
@@ -77,6 +86,8 @@ export function makeUI(root, { onBegin, onTravel, onHint, onStepBack }) {
       begin.onclick = retry;
       cover.insertBefore(el('p', { role: 'alert' }, words), begin);
     },
+    /** The graphics card gave up in the middle of the game. */
+    lost(words, retry) { open('end', el('p', { role: 'alert' }, words), el('div.row', {}, el('button.main', { type: 'button', onclick: retry }, text.retry))); },
     start() { cover.classList.add('gone'); cover.inert = true; hud.hidden = false; },
     /** A sheet of paper beside its words. */
     showPaper(clue, image, onClosed) {
@@ -114,7 +125,7 @@ export function makeUI(root, { onBegin, onTravel, onHint, onStepBack }) {
       hintText.hidden = !given;
       if (given && hintText.textContent !== given) hintText.textContent = given;
       hint.hidden = state.hints >= hints.length;
-      travel.textContent = otherReady ? text.travel[other] : text.waiting[other];
+      travel.textContent = otherReady ? text.travel[other] : waiting(other);
       travel.disabled = !otherReady;
       document.body.classList.toggle('y2026', year === '2026');
     },

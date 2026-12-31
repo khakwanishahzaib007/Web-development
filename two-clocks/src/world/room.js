@@ -48,7 +48,9 @@ export const YEAR = {
 
 let compressed;
 
-export async function loadRoom(year, renderer, camera, { light: small }) {
+/** `onShare` hears how much has arrived, from 0 to 1. The room itself is nearly all of it, the garden the rest. */
+export async function loadRoom(year, renderer, camera, { light: small, onShare = () => {} }) {
+  const arrived = (from, share) => ({ loaded, total }) => { if (total) onShare(from + share * Math.min(1, loaded / total)); };
   const base = `${import.meta.env.BASE_URL}rooms/${year}/`;
   const settings = YEAR[year];
   const textures = new THREE.TextureLoader();
@@ -56,7 +58,7 @@ export async function loadRoom(year, renderer, camera, { light: small }) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(compressed);
   const names = ['shell_still', 'shell_flicker', 'furniture_still', 'furniture_flicker'];
   const [gltf, { scale: scales, flames }, garden, ...maps] = await Promise.all([
-    loader.loadAsync(`${base}room.glb`),
+    loader.loadAsync(`${base}room.glb`, arrived(0, 0.82)),
     fetch(`${base}light.json`).then((r) => r.json()),
     textures.loadAsync(`${base}garden.webp`),
     ...names.map((n) => textures.loadAsync(`${base}${n}${small ? '_half' : ''}.webp`)),
@@ -117,7 +119,7 @@ export async function loadRoom(year, renderer, camera, { light: small }) {
     m.customProgramCacheKey = () => `room-${year}-${g}-${m.defines.CLOTH ?? 0}`;
   }
 
-  const outside = await loadGarden(year, { base, loader, painting: garden, renderer, settings, small });
+  const outside = await loadGarden(year, { base, loader, painting: garden, renderer, settings, small, onProgress: arrived(0.82, 0.18) });
   const paneMaterials = [];
   const sashes = {};
   for (const [name, z] of Object.entries(WINDOWS)) {

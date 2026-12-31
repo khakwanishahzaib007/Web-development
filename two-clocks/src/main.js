@@ -51,6 +51,9 @@ try {
   ui.failed(text.noGraphics);
 }
 
+// Phones take the graphics memory away when it runs out. Say so, or the screen would just stay black.
+canvas.addEventListener('webglcontextlost', () => { ui.lost(text.lost, () => window.location.reload()); });
+
 let camera;
 let player;
 let picture;
@@ -59,7 +62,7 @@ async function boot() {
   camera = new THREE.PerspectiveCamera(55, 1, 0.04, 40);
   player = makePlayer(camera, canvas, { onTap: tap, onDrag: dragHand, onDrop: dropHand });
   try {
-    rooms[1926] = await loadRoom('1926', renderer, camera, { light: phone });
+    rooms[1926] = await loadRoom('1926', renderer, camera, { light: phone, onShare: (share) => ui.loading(share) });
   } catch (error) {
     console.error(error);
     ui.failed(text.failed, () => window.location.reload());
@@ -73,14 +76,18 @@ async function boot() {
   show();
   ui.ready();
   renderer.setAnimationLoop(frame);
+  ui.loading(0, '2026');
   loadOther();
 }
 
 async function loadOther() {
   try {
-    rooms[2026] = await loadRoom('2026', renderer, camera, { light: phone });
+    rooms[2026] = await loadRoom('2026', renderer, camera, { light: phone, onShare: (share) => ui.loading(share, '2026') });
     rooms[2026].setClock(state.clocks[2026]);
-    rooms[2026].sharpen(sharp / sharpest);
+    // Unpacking a whole year makes every machine stutter for a moment. That says nothing about its speed,
+    // so the picture goes back to full sharpness and is judged again from here.
+    if (!steady) { sharp = sharpest; slow = 1 / 60; }
+    resize();
     show();
   } catch (error) {
     console.error(error);

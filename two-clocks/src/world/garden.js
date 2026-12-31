@@ -87,8 +87,8 @@ function inTheWind(material, flutter) {
   material.customProgramCacheKey = () => `wind-${flutter}`;
 }
 
-export async function loadGarden(year, { base, loader, painting, renderer, settings, small }) {
-  const [gltf, { scale }] = await Promise.all([loader.loadAsync(`${base}garden.glb`), fetch(`${base}garden.json`).then((r) => r.json())]);
+export async function loadGarden(year, { base, loader, painting, renderer, settings, small, onProgress }) {
+  const [gltf, { scale }] = await Promise.all([loader.loadAsync(`${base}garden.glb`, onProgress), fetch(`${base}garden.json`).then((r) => r.json())]);
   const scene = new THREE.Scene();
   const dome = sky(painting, settings.pane.bright);
   const { light, colour, wet, rain: drops, mist } = settings.garden;

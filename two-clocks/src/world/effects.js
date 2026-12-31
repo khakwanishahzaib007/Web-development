@@ -191,7 +191,7 @@ export function beam(from, to, radius) {
       void main() {
         float edge = pow( abs( dot( normalize( vN ), normalize( vV ) ) ), 2.6 );
         float haze = 0.6 + 0.8 * fbm( vec2( vK * 5.0 - uTime * 0.04, uTime * 0.03 ) );
-        gl_FragColor = vec4( vec3( 1.0, 0.87, 0.68 ) * edge * haze * pow( 1.0 - vK, 1.5 ) * 0.011, 1.0 );
+        gl_FragColor = vec4( vec3( 1.0, 0.87, 0.68 ) * edge * haze * pow( max( 1.0 - vK, 0.0 ), 1.5 ) * 0.011, 1.0 );
       }`,
   });
   const mesh = new THREE.Mesh(geometry, material);

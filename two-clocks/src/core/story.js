@@ -22,6 +22,7 @@ export const text = {
   failed: 'The house could not be loaded. Check your connection and try again.',
   noGraphics: 'This game needs 3D graphics (WebGL 2), and this browser has them turned off.',
   retry: 'Try again',
+  lost: 'The graphics of this device stopped. Close other tabs and apps, then try again.',
   waiting: { 1926: '1926 is still loading', 2026: '2026 is still loading' },
   turnOver: 'Turn it over',
   stepBack: 'Step back',
