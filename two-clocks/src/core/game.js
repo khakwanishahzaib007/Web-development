@@ -1,10 +1,11 @@
 // The rules of the game, with no graphics. One player or two send the same actions here,
 // and every screen draws the state that comes back.
 
-import { YEARS, clues, missionOrder } from './story.js';
+import { YEARS, clues, missionOrder, missions } from './story.js';
 
 export const STOPPED = 11 * 60 + 47;
 export const MEETING = 4 * 60 + 20;
+export const BEDS = ['desk', 'fire'];              // the two flower beds, named after what stands by their window
 const DAY = 12 * 60;
 
 export function newGame() {
@@ -12,6 +13,7 @@ export function newGame() {
     mission: 'clock',
     finished: [],
     clocks: { 1926: STOPPED, 2026: STOPPED },
+    seed: null,                                    // null until it is found, then 'held', then the bed it is in
     found: [],
     hints: 0,
   };
@@ -38,11 +40,31 @@ export function play(state, action) {
       if (state.mission !== 'clock' || !clocksAgree(state)) return state;
       return finish(state);
     }
+    case 'takeSeed':
+      if (state.mission !== 'seed' || state.seed) return state;
+      return step(state, { seed: 'held', found: [...state.found, 'seed'] });
+    case 'plant':
+      if (state.mission !== 'seed' || state.seed !== 'held' || !BEDS.includes(action.bed)) return state;
+      return step(state, { seed: action.bed });
+    case 'digUp':
+      if (state.mission !== 'seed' || state.seed !== 'desk') return state;     // by the warm wall it has taken root
+      return step(state, { seed: 'held' });
+    case 'openTin':
+      if (state.mission !== 'seed' || state.seed !== 'fire') return state;
+      return finish({ ...state, found: [...state.found, 'lowerHalf'] });
     case 'hint':
       return { ...state, hints: state.hints + 1 };
     default:
       return state;
   }
+}
+
+const step = (state, change) => ({ ...state, ...change, hints: 0 });
+
+/** What to do now, and the hints for it. */
+export function guide({ mission, seed }) {
+  const { steps } = missions[mission];
+  return steps ? steps[{ null: 'seek', held: 'plant', desk: 'frozen', fire: 'climb' }[seed]] : missions[mission];
 }
 
 /** Both clocks show the hour the girls met, give or take the width of a hand. */

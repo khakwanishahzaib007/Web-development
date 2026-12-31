@@ -4,7 +4,8 @@ import '@fontsource/im-fell-dw-pica/400.css';
 import '@fontsource/cormorant-garamond/500.css';
 import '@fontsource/cormorant-garamond/600.css';
 import './style.css';
-import { clues, missions, text } from '../core/story.js';
+import { guide } from '../core/game.js';
+import { clues, missionOrder, missions, text } from '../core/story.js';
 
 /** Builds an element: el('p.hint', { hidden: true }, 'words', child). */
 function el(tag, props, ...children) {
@@ -77,8 +78,10 @@ export function makeUI(root, { onBegin, onTravel, onHint, onStepBack }) {
       cover.insertBefore(el('p', { role: 'alert' }, words), begin);
     },
     start() { cover.classList.add('gone'); cover.inert = true; hud.hidden = false; },
-    showNote() {
-      open('close-up', el('img', { src: picture('note'), alt: '' }), el('div', {}, el('h2', {}, clues.note.title), el('p.words', {}, clues.note.body), el('div.row', {}, closer())));
+    /** A sheet of paper beside its words. */
+    showPaper(clue, image, onClosed) {
+      const box = open('close-up', el('img', { src: picture(image), alt: '' }), el('div', {}, el('h2', {}, clues[clue].title), el('p.words', {}, clues[clue].body), el('div.row', {}, closer())));
+      if (onClosed) box.addEventListener('close', onClosed);
     },
     showPhoto(onTurned) {
       const card = el('div.card', {}, el('div', {}, el('img', { src: picture('photo'), alt: '' }), el('img', { src: picture('photo_back'), alt: '' })));
@@ -91,23 +94,26 @@ export function makeUI(root, { onBegin, onTravel, onHint, onStepBack }) {
       open('close-up', card, el('div', {}, words, el('div.row', {}, turn, closer())));
     },
     showEnd(id) {
-      open('end', el('h2', {}, text.finished), el('p', {}, missions[id].done), el('p', {}, text.next), el('div.row', {}, closer(text.keepExploring)));
+      const next = missions[missionOrder[missionOrder.indexOf(id) + 1]];
+      open('end', el('h2', {}, text.finished), el('p', {}, missions[id].done), el('p', {}, next.soon ? text.next : `${next.number}. ${next.title}`), el('div.row', {}, closer(next.soon ? text.keepExploring : text.nextMission)));
     },
-    atClock(words) {
-      time.hidden = !words;
-      back.hidden = !words;
-      travel.hidden = Boolean(words) && window.innerWidth < 520;
-      if (words) time.textContent = words;
+    /** The row of buttons while standing close to something. `clock` is the time to show. */
+    near(what, clock) {
+      time.hidden = !clock;
+      back.hidden = !what;
+      travel.hidden = what === 'tree' || (Boolean(clock) && window.innerWidth < 520);
+      if (clock) time.textContent = clock;
     },
     render(next, year, other, otherReady) {
       state = next;
       const m = missions[state.mission];
       goalTitle.textContent = `${m.number}. ${m.title}`;
-      goalText.textContent = m.goal;
-      const given = m.hints[Math.min(state.hints, m.hints.length) - 1];
+      const { goal: wanted, hints } = guide(state);
+      if (goalText.textContent !== wanted) goalText.textContent = wanted;
+      const given = hints[Math.min(state.hints, hints.length) - 1];
       hintText.hidden = !given;
       if (given && hintText.textContent !== given) hintText.textContent = given;
-      hint.hidden = state.hints >= m.hints.length;
+      hint.hidden = state.hints >= hints.length;
       travel.textContent = otherReady ? text.travel[other] : text.waiting[other];
       travel.disabled = !otherReady;
       document.body.classList.toggle('y2026', year === '2026');

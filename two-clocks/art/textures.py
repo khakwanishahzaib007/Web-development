@@ -242,6 +242,128 @@ def papers():
     paper('letter', (820, 1024), ['My dear Father,', '', 'You asked what I hear in the', 'study at night. It is only', 'somebody walking. She is quite', 'kind. She does not know that', 'I can hear her.', '', 'I think she is waiting for the', 'clock, as I am.'], ('hand2.ttf', 34), spacing=2.0, top=.08)
 
 
+    ink = (34, 30, 34)
+    paper('ledger', (820, 1085), ['9 February 1927', '', 'East wall. The bed under the', 'desk window is frozen a foot', 'deep again. Everything in it', 'is dead.', '', 'The bed nearest the fireplace', 'stays soft all winter. The', 'chimney warms the wall behind', 'it. Anything would live there.'], ('hand2.ttf', 37), 'c9b98f', ink=ink, spacing=2.05, top=.09)
+    rule(OUT / 'ledger.jpg')
+    paper('packet', (820, 1120), ['', '', 'Iris'], ('hand.ttf', 150), 'cbb58a', spacing=1.5, top=.05)
+    folds(OUT / 'packet.jpg')
+    lower_half()
+
+
+def rule(file):
+    """Faint blue lines and a red margin, as in an account book."""
+    im = Image.open(file).convert('RGB')
+    lines = Image.new('L', im.size)
+    d = ImageDraw.Draw(lines)
+    y = im.height * .09 + 44                               # under the feet of the letters
+    while y < im.height - 20:
+        d.line([(0, y), (im.width, y)], fill=60, width=2)
+        y += 37 * 2.05
+    im.paste((86, 104, 128), (0, 0), lines)
+    d = ImageDraw.Draw(im, 'RGBA')
+    d.line([(60, 0), (60, im.height)], fill=(150, 60, 50, 110), width=2)
+    im.save(file, quality=93)
+
+
+def folds(file):
+    """A sheet folded into a packet: a flap at the top, and the seed showing through the thin paper."""
+    im = Image.open(file).convert('RGB')
+    w, h = im.size
+    shade = Image.new('L', im.size, 128)
+    d = ImageDraw.Draw(shade)
+    d.polygon([(0, 0), (w, 0), (w * .56, h * .3), (w * .44, h * .3)], fill=146)
+    d.line([(0, 0), (w * .44, h * .3), (w * .56, h * .3), (w, 0)], fill=58, width=7)
+    d.ellipse([w * .62, h * .74, w * .73, h * .85], fill=112)
+    d.ellipse([w * .66, h * .78, w * .69, h * .81], fill=92)
+    a = np.asarray(im, np.float32) / 255 * (np.asarray(shade.filter(ImageFilter.GaussianBlur(7)), np.float32)[..., None] / 128)
+    save('packet', a)
+
+
+def lower_half():
+    """The lower half of Clara's letter. The tear runs through four large letters; Iris has their tops."""
+    w, h = 820, 1180
+    word, tear = 'HOPE', 300
+    paper('whole', (w, h), [], ('hand.ttf', 52))
+    im = Image.open(OUT / 'whole.jpg').convert('RGB')
+    ink = Image.new('L', im.size)
+    d = ImageDraw.Draw(ink)
+    big, hand = (ImageFont.truetype(str(FONTS / f), n) for f, n in (('fell.ttf', 250), ('hand.ttf', 50)))
+    for i, letter in enumerate(word):
+        d.text((w * (.2 + .2 * i), tear + 52), letter, fill=225, font=big, anchor='ms')
+    y = tear + 125
+    for line in ('is the word that opens the', 'drawer in the oak chest. Do not', 'let Father find it first.', '', 'Iris has the rest of this page.', 'Tell her that the tree held.', '', '                    Clara'):
+        d.text((w * .09, y), line, fill=225, font=hand)
+        y += 78
+    im.paste((38, 30, 46), (0, 0), ink.filter(ImageFilter.GaussianBlur(.6)))
+    # A torn edge: rough, with a pale rim where the paper split.
+    x = np.arange(w)
+    edge = tear + 10 * np.sin(x / 71) + 6 * np.sin(x / 23 + 1) + np.cumsum(rng.normal(0, 1.1, w)) * .35 + rng.normal(0, 1.3, w)
+    below = np.arange(h)[:, None] - edge[None]
+    rim = np.clip(1 - below / (7 + 5 * np.sin(x / 13)), 0, 1)[..., None]
+    a = mix(np.asarray(im, np.float32) / 255, rgb('efe4c8'), .85 * rim)
+    rgba = np.concatenate([a, np.clip(below, 0, 1)[..., None]], -1)
+    Image.fromarray((np.clip(rgba, 0, 1) * 255).astype(np.uint8), 'RGBA').crop((0, tear - 30, w, h)).save(OUT / 'half.png')
+    (OUT / 'whole.jpg').unlink()
+
+
+def leaves():
+    """Four elm leaves in their autumn colours: lopsided at the stalk, toothed along the edge."""
+    n, big = 256, 1024
+    sheet = np.zeros((n, n * 4, 4), np.float32)
+    y, x = np.mgrid[0:big, 0:big] / big
+    for i, (a, b) in enumerate((('c9962c', '8d5a1a'), ('b8842a', '6e4417'), ('a89a3a', '7c6a22'), ('8a5a2a', '4a2f1a'))):
+        t = np.clip((y - .06) / .84, 0, 1)                                         # from the tip down to the stalk
+        side = np.where(x > .5, 1.0, .9)
+        wide = .3 * side * np.sin(np.pi * t ** 1.25) ** 1.05
+        out = np.abs(x - .5)
+        teeth = .012 * np.abs(((t * 15 + out * 9) % 1) * 2 - 1) + .008 * np.abs(((t * 46 + out * 20) % 1) * 2 - 1)
+        body = (out < wide - teeth) & (t > 0) & (t < 1)
+        stalk = (out < .007) & (y > .86) & (y < .99)
+        vein = np.exp(-(out / .006) ** 2) + .8 * np.exp(-((((t + out * .75) * 12) % 1 - .5) / .07) ** 2) * (out < wide)
+        blotch = noise(big, 40)[..., None]
+        colour = mix(rgb(a), rgb(b), np.clip(blotch * 1.5 - .4 + .5 * (out / .33)[..., None] ** 2, 0, 1)) * (.9 + .2 * noise(big, 3)[..., None])
+        colour = mix(colour, rgb('d8c07a'), .42 * np.clip(vein, 0, 1)[..., None])
+        full = np.concatenate([colour, (body | stalk)[..., None].astype(np.float32)], -1)
+        im = Image.fromarray((np.clip(full, 0, 1) * 255).astype(np.uint8), 'RGBA').resize((n, n), Image.LANCZOS)
+        leaf = np.asarray(im, np.float32) / 255
+        leaf[..., :3] = np.where(leaf[..., 3:] < .5, rgb(a) * .8, leaf[..., :3])     # no dark rim where the leaf ends
+        sheet[:, i * n:(i + 1) * n] = leaf
+    Image.fromarray((sheet * 255).astype(np.uint8), 'RGBA').save(OUT / 'leaves.png')
+
+
+def tin():
+    """A toffee tin after a hundred years in a tree. The lid is above, the sides run along the bottom."""
+    w, h, lid = 1024, 1024, 683
+    im = Image.new('RGB', (w, h), (33, 62, 58))
+    d = ImageDraw.Draw(im)
+    gold, cream = (188, 146, 70), (222, 204, 160)
+    for inset, width in ((34, 7), (52, 2)):
+        d.rounded_rectangle([inset, inset, w - inset, lid - inset], 60 - inset // 2, outline=gold, width=width)
+    d.ellipse([w / 2 - 178, lid / 2 - 178, w / 2 + 178, lid / 2 + 178], fill=cream, outline=gold, width=9)
+    for k in range(12):
+        a = k * np.pi / 6
+        d.line([(w / 2 + np.sin(a) * r, lid / 2 - np.cos(a) * r) for r in (138, 160)], fill=(50, 38, 30), width=9)
+    for a, r, t in ((4.333 / 12 * 2 * np.pi, 84, 12), (2 * np.pi / 3, 126, 8)):       # twenty past four
+        d.line([(w / 2, lid / 2), (w / 2 + np.sin(a) * r, lid / 2 - np.cos(a) * r)], fill=(50, 38, 30), width=t)
+    font = ImageFont.truetype(str(FONTS / 'fell.ttf'), 74)
+    for x, word in ((168, 'FINE'), (w - 168, 'TOFFEE')):
+        t = Image.new('L', (330, 100))
+        ImageDraw.Draw(t).text((165, 50), word, fill=255, font=font, anchor='mm')
+        t = t.rotate(90, expand=True)
+        im.paste(gold, (int(x - t.width / 2), int(lid / 2 - t.height / 2)), t)
+    for y in (lid + 60, lid + 215):
+        d.rectangle([0, y, w, y + 8], fill=gold)
+    scan = load('rusty_painted_metal')
+    lay = np.asarray(im, np.float32) / 255
+    y, x = np.mgrid[0:h, 0:w]
+    edge = np.minimum.reduce([x, w - x, y, np.abs(lid - y)])[..., None] / 130
+    wear = noise(1024, 26)[..., None] * .75 + noise(1024, 5)[..., None] * .45 - .3 * np.clip(edge, 0, 1)
+    rust = np.clip((wear - .34) * 7, 0, 1)
+    brown = mix(rgb('5a2f18'), rgb('2c1a12'), noise(1024, 9)[..., None]) * (.7 + .6 * level(scan))
+    save('tin', mix(lay * (.72 + .3 * noise(1024, 2.2)[..., None]), brown, rust))
+    save('tin_rough', np.repeat(mix(np.float32(.42), np.float32(.92), rust), 3, -1))
+
+
 def garden():
     """The view from the windows: half of a panorama, by moonlight in 1926 and at a wet dusk in 2026."""
     Image.MAX_IMAGE_PIXELS = None
@@ -293,6 +415,7 @@ def photograph():
     save('photo', mix(rgb('2e2013'), rgb('e2cfa4'), np.clip(g * vignette + rng.normal(0, .03, (h, w, 1)), 0, 1)))
 
 
-for make in (walls, woods, cloth, rug, books, papers, photograph, garden):
-    make()
+for make in (walls, woods, cloth, rug, books, papers, photograph, leaves, tin, garden):
+    if not sys.argv[3:] or make.__name__ in sys.argv[3:]:
+        make()
 print(sorted(p.name for p in OUT.iterdir()))

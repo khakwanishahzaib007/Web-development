@@ -17,6 +17,8 @@ In 1926 Clara disappears from Harrow House and every clock stops at 11:47. Her b
 
 Ending: behind the door is a letter from 1926, addressed to Maya.
 
+**Mission 2 in detail.** When the clocks strike, a packet falls out of the 1926 clock with an elm seed and a line from Clara. There are two windows and a flower bed under each. In the bed under the desk window the seed freezes, and 2026 shows a dead stick; it can be dug up and tried again, so nothing is lost by guessing. A page from the gardener's book in 2026 says that the chimney keeps the other bed warm. Planted there, the seed is a hundred-year-old elm in 2026. Maya climbs it and finds a toffee tin grown into the fork, with the lower half of a torn letter.
+
 Each mission shows a goal, offers hints, and saves clues in a journal.
 
 ## Goals
@@ -37,6 +39,7 @@ A demo that looks good only in screenshots. A puzzle that needs luck. Text that 
 
 ## Decisions made by the builder
 - three.js and Vite; its own folder, `two-clocks/`. Scene scripts in `two-clocks/art/`, so every model can be rebuilt.
+- The garden is its own scene with light stored in the corners of the models. It is drawn first, into a picture, which the wet panes bend and an open window shows as it is. It is drawn only when a window is in view.
 - Only CC0 or similarly free assets, listed in `CREDITS.md`.
 - The same room geometry in both years, with different objects, wear and light.
 - Milestone 1 is the room in both years with Mission 1 playable alone. The player judges the look before Missions 2 to 4, sound and online play are added.

@@ -27,6 +27,7 @@ TEXTURES = {
     'herringbone_parquet': '2k', 'decrepit_wallpaper': '2k', 'floral_jacquard': '1k',
     'dark_wood': '1k', 'velour_velvet': '1k',
     'fabric_pattern_05': '1k', 'dirty_carpet': '1k', 'brick_wall_04': '1k', 'brown_leather': '1k',
+    'bark_brown_02': '2k', 'farm_soil': '1k', 'forest_leaves_02': '1k', 'rusty_painted_metal': '1k',   # the garden
 }
 
 GARDEN = 'eilenriede_park'
@@ -72,8 +73,10 @@ def model_jobs(item):
 def texture_jobs(item):
     name, size = item
     files = json.loads(get(f'https://api.polyhaven.com/files/{name}'))
-    for kind, key in (('diff', ('Diffuse', 'diffuse', 'col_01', 'col_1')), ('nor', ('nor_gl',)), ('arm', ('arm',)), ('rough', ('Rough',))):
+    for kind, key in (('diff', ('Diffuse', 'diffuse', 'col_01', 'col_1')), ('nor', ('nor_gl',)), ('arm', ('arm',)), ('rough', ('Rough',)), ('disp', ('Displacement',))):
         found = next((files[k] for k in key if k in files), None)
+        if kind == 'disp' and not name.startswith('bark'):
+            continue
         if found:
             yield CACHE / 'textures' / name / f'{kind}.jpg', found.get(size, found['1k'])['jpg']
         elif kind in ('diff', 'nor'):

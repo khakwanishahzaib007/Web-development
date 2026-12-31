@@ -20,6 +20,8 @@ export function makePlayer(camera, element, { onTap, onDrag, onDrop }) {
   let way = [];
   let stride = 0;
   let near = null;                                // set while standing close to something
+  let leaving = false;                            // already on the way back
+  let trail = [];                                 // the way back from there
   let glide = null;
   const keys = new Set();
   const wide = () => (camera.aspect < 0.8 ? 74 : camera.aspect < 1.3 ? 64 : 55);
@@ -63,13 +65,18 @@ export function makePlayer(camera, element, { onTap, onDrag, onDrop }) {
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => keys.clear());
 
-  function goTo(position, quaternion, fov, done) {
-    glide = { from: camera.position.clone(), q0: camera.quaternion.clone(), f0: camera.fov, to: position, q1: quaternion, f1: fov, t: calm.matches ? 1 : 0, done };
+  /** Glides there, through the points in `by` if a straight line would cross a wall. */
+  function goTo(position, quaternion, fov, by, done) {
+    const from = camera.position.clone();
+    const path = by.length ? new THREE.CatmullRomCurve3([from, ...by, position], false, 'centripetal') : new THREE.LineCurve3(from, position);
+    const seconds = Math.max(1.1, path.getLength() / 0.9 * (by.length ? 1 : 0));
+    glide = { path, seconds, q0: camera.quaternion.clone(), f0: camera.fov, q1: quaternion, f1: fov, t: calm.matches ? 1 : 0, done };
   }
 
   return {
     get position() { return at; },
     get close() { return near; },
+    get gliding() { return Boolean(glide); },
     setYear(year) {
       floor = floors[year];
       way = [];
@@ -82,21 +89,24 @@ export function makePlayer(camera, element, { onTap, onDrag, onDrop }) {
       pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
     },
     stand(x, z) { at.set(x, EYE, z); way = []; },
-    stepTo(name, position, target, fov) {
+    stepTo(name, position, target, fov, by = [], back = by) {
       way = [];
+      trail = back;
+      leaving = false;
       near = name;
       const m = new THREE.Matrix4().lookAt(position, target, new THREE.Vector3(0, 1, 0));
-      goTo(position, new THREE.Quaternion().setFromRotationMatrix(m), fov);
+      goTo(position, new THREE.Quaternion().setFromRotationMatrix(m), fov, by);
     },
     stepBack() {
-      if (!near) return;
-      goTo(at.clone(), here().clone(), wide(), () => { near = null; });
+      if (!near || leaving) return;
+      leaving = true;
+      goTo(at.clone(), here().clone(), wide(), trail.toReversed(), () => { near = null; leaving = false; });
     },
     update(dt) {
       if (glide) {
-        glide.t = Math.min(1, glide.t + dt / 1.1);
+        glide.t = Math.min(1, glide.t + dt / glide.seconds);
         const k = smooth(glide.t);
-        camera.position.lerpVectors(glide.from, glide.to, k);
+        glide.path.getPointAt(k, camera.position);
         camera.quaternion.slerpQuaternions(glide.q0, glide.q1, k);
         camera.fov = THREE.MathUtils.lerp(glide.f0, glide.f1, k);
         camera.updateProjectionMatrix();

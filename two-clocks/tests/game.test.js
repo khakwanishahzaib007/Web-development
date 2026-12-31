@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MEETING, STOPPED, clocksAgree, handAngles, newGame, play, readTime, turnMinuteHand } from '../src/core/game.js';
+import { MEETING, STOPPED, clocksAgree, guide, handAngles, newGame, play, readTime, turnMinuteHand } from '../src/core/game.js';
 import { clues, missionOrder, missions } from '../src/core/story.js';
 
 const set = (s, year, minutes) => play(s, { type: 'setClock', year, minutes });
@@ -80,7 +80,69 @@ test('the hour hand points a third of the way past four at 4:20', () => {
   assert.ok(Math.abs(minute - Math.PI * 2 / 3) < 1e-9);
 });
 
+// ---------- Mission 2 ----------
+
+const awake = () => release(set(set(newGame(), 1926, MEETING), 2026, MEETING));
+const doAll = (s, ...actions) => actions.reduce((now, [type, more]) => play(now, { type, ...more }), s);
+
+test('the seed cannot be touched before the clocks are awake', () => {
+  const s = newGame();
+  assert.equal(play(s, { type: 'takeSeed' }), s);
+  assert.equal(play({ ...s, seed: 'held' }, { type: 'plant', bed: 'fire' }).seed, 'held');
+});
+
+test('a seed must be found before it is planted, and only fits a real bed', () => {
+  const s = awake();
+  assert.equal(play(s, { type: 'plant', bed: 'fire' }), s);
+  const held = play(s, { type: 'takeSeed' });
+  assert.equal(held.seed, 'held');
+  assert.ok(held.found.includes('seed'));
+  assert.equal(play(held, { type: 'plant', bed: 'roof' }), held);
+  assert.equal(play(held, { type: 'takeSeed' }), held);
+});
+
+test('in the frozen bed nothing grows, and the seed can be dug up and tried again', () => {
+  let s = doAll(awake(), ['takeSeed'], ['plant', { bed: 'desk' }]);
+  assert.equal(s.seed, 'desk');
+  assert.equal(play(s, { type: 'openTin' }), s);
+  s = play(s, { type: 'digUp' });
+  assert.equal(s.seed, 'held');
+  assert.equal(play(s, { type: 'plant', bed: 'fire' }).seed, 'fire');
+});
+
+test('once it has taken root by the warm wall it stays', () => {
+  const s = doAll(awake(), ['takeSeed'], ['plant', { bed: 'fire' }]);
+  assert.equal(play(s, { type: 'digUp' }), s);
+  assert.equal(play(s, { type: 'plant', bed: 'desk' }), s);
+});
+
+test('opening the tin finishes the mission and keeps the tree', () => {
+  const s = doAll(awake(), ['takeSeed'], ['plant', { bed: 'fire' }], ['openTin']);
+  assert.deepEqual(s.finished, ['clock', 'seed']);
+  assert.equal(s.mission, 'letter');
+  assert.equal(s.seed, 'fire');
+  assert.ok(s.found.includes('lowerHalf'));
+  assert.equal(play(s, { type: 'openTin' }), s);
+});
+
+test('the goal follows the story, and hints start again with each new goal', () => {
+  let s = awake();
+  const goals = [guide(s).goal];
+  for (const [type, more] of [['takeSeed'], ['plant', { bed: 'desk' }], ['digUp'], ['plant', { bed: 'fire' }], ['openTin']]) {
+    s = play(play(s, { type: 'hint' }), { type, ...more });
+    assert.equal(s.hints, 0, type);
+    goals.push(guide(s).goal);
+  }
+  const [seek, plant, wrong, again, climb, next] = goals;
+  assert.equal(plant, again);
+  assert.equal(new Set([seek, plant, wrong, climb, next]).size, 5);
+});
+
 test('every mission and clue has its words', () => {
-  for (const id of missionOrder) assert.ok(missions[id].title && missions[id].goal, id);
+  for (const id of missionOrder) {
+    const m = missions[id];
+    assert.ok(m.title && m.number, id);
+    for (const part of m.steps ? Object.values(m.steps) : [m]) assert.ok(part.goal && Array.isArray(part.hints), id);
+  }
   for (const [id, c] of Object.entries(clues)) assert.ok(c.title && c.body && c.year, id);
 });

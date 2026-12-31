@@ -28,8 +28,13 @@ export const text = {
   clockHelp: 'Drag the long hand to set the hour.',
   found: 'Added to the journal',
   finished: 'Mission complete',
-  next: 'Mission 2 is still being built. You can keep exploring the study in both years.',
+  next: 'Mission 3 is still being built. You can keep exploring the study in both years.',
+  nextMission: 'Next mission',
   keepExploring: 'Keep exploring',
+  planted: 'She presses the seed into the earth. In the other year, something creaks.',
+  plantedCold: 'She presses the seed into the earth. It is so cold that it hurts her hand.',
+  dugUp: 'You have the seed again.',
+  climbed: 'The branches hold. There is something in the fork of the tree.',
 };
 
 /** Short names for the things you can use. */
@@ -39,8 +44,15 @@ export const names = {
   emptyFrame: 'Picture frame',
   photo: 'Photograph',
   door: 'Door',
-  window: 'Window',
+  window: 'Window by the fire',
   desk: 'Chest of drawers',
+  packet: 'Paper packet',
+  ledger: 'Loose page',
+  windowDesk: 'Window over the desk',
+  earth: { empty: 'Bare earth', plant: 'Plant the seed', digUp: 'Dig up the seed', planted: 'Where the seed lies' },
+  stick: 'Dead stick',
+  tree: 'Climb the tree',
+  tin: 'Rusted tin',
 };
 
 export const missions = {
@@ -58,13 +70,47 @@ export const missions = {
   seed: {
     number: 2,
     title: 'Plant the seed',
-    goal: 'Something is growing outside the window that was not there before.',
+    steps: {
+      seek: {
+        goal: 'When the clocks struck, something fell in 1926. Find it.',
+        hints: ['Look at the foot of the tall clock, in 1926.'],
+      },
+      plant: {
+        goal: 'Plant the seed in 1926, where it can live for a hundred years.',
+        hints: [
+          'There is a flower bed under each window. Only one of them is kind to a seed.',
+          'In 2026, a page from the gardener’s book lies on the chest of drawers.',
+          'Open the window by the fire in 1926 and plant the seed there.',
+        ],
+      },
+      frozen: {
+        goal: 'See what became of the seed in 2026.',
+        hints: [
+          'In 2026, look out of the window over the desk.',
+          'The frost killed it. Go back to 1926 and dig the seed up again.',
+        ],
+      },
+      climb: {
+        goal: 'Something tall stands outside the house in 2026. Climb it.',
+        hints: [
+          'In 2026, open the window by the fire.',
+          'Climb the tree and look into its fork.',
+        ],
+      },
+    },
+    done: 'The tin has been in the tree so long that the bark has closed around it. The paper inside is dry, and the ink could be a day old.',
+  },
+  letter: {
+    number: 3,
+    title: 'Join the letter',
+    soon: true,                                    // not built yet
+    goal: 'You have the lower half of a letter. The other half is still somewhere in 1926.',
     hints: [],
     done: '',
   },
 };
 
-export const missionOrder = ['clock', 'seed'];
+export const missionOrder = ['clock', 'seed', 'letter'];
 
 export const clues = {
   note: {
@@ -83,17 +129,39 @@ export const clues = {
     title: 'The back of the photograph',
     body: 'Iris and Clara, the day we met.\nTwenty past four, by the study clock.',
   },
+  seed: {
+    year: '1926',
+    title: 'A seed in a paper packet',
+    body: 'From the old elm, the morning it fell.\n\nPlant it for me, Iris, where the winter cannot reach. I will need something to climb.\n\nC.',
+  },
+  ledger: {
+    year: '2026',
+    title: 'From the gardener’s book',
+    body: '9 February 1927\n\nEast wall. The bed under the desk window is frozen a foot deep again. Everything in it is dead.\n\nThe bed nearest the fireplace stays soft all winter. The chimney warms the wall behind it. Anything would live there.',
+  },
+  lowerHalf: {
+    year: '2026',
+    title: 'The lower half of a letter',
+    body: '… is the word that opens the drawer in the oak chest. Do not let Father find it first.\n\nIris has the rest of this page. Tell her that the tree held.\n\nClara',
+  },
 };
 
 export const looks = {
   1926: {
     door: 'Locked. The key is not in it.',
     window: 'Rain. The garden is bare earth where the old elm came down.',
+    windowDesk: 'Rain. The earth under this window is as hard as stone.',
+    earth: 'Bare earth.',
+    planted: 'The earth is warm here. It has taken root already.',
     desk: 'A heavy oak chest. One drawer has a brass lock with four letters.',
   },
   2026: {
     door: 'Locked, and swollen with damp. Nobody has opened it in a very long time.',
     window: 'Rain on the same garden. Nothing grows near the house.',
+    windowDesk: 'Rain on the same garden. Nothing grows near the house.',
+    windowTree: 'An old elm, taller than the house. It was not there this morning.',
+    windowStick: 'Something was planted here once.',
+    stick: 'A dry stick, no taller than a chair leg. The frost took it in its first winter.',
     desk: 'The oak has gone grey with dust. One drawer is still locked.',
   },
 };

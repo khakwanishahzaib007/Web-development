@@ -40,6 +40,15 @@ export function trueMirror(glass, { width, samples, old }) {
   mirror.position.copy(middle);
   mirror.position.z += 0.009;                     // clear of the scanned glass, which would block the view
 
+  // An open window shows a picture drawn for the player's eye, which would be wrong in here.
+  const reflect = mirror.onBeforeRender;
+  mirror.onBeforeRender = (renderer, scene, camera) => {
+    const { background } = scene;
+    scene.background = null;
+    reflect.call(mirror, renderer, scene, camera);
+    scene.background = background;
+  };
+
   const { width: fullWidth, height: fullHeight } = mirror.getRenderTarget();
   /** Follows the sharpness of the picture, or a slow machine would gain nothing from lowering it. */
   mirror.sharpen = (share) => mirror.getRenderTarget().setSize(Math.max(64, Math.round(fullWidth * share)), Math.max(64, Math.round(fullHeight * share)));

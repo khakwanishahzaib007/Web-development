@@ -1,6 +1,8 @@
 """Turns what build.py exports into small files for the web.
 
-    python art/pack.py BUILD_FOLDER CACHE_FOLDER TOOLS_FOLDER [YEAR ...]
+    python art/pack.py BUILD_FOLDER CACHE_FOLDER TOOLS_FOLDER [YEAR ...] [garden]
+
+With `garden`, BUILD_FOLDER is what garden.py wrote and only the gardens are packed.
 
 The light pictures are cleaned of grain (pip install oidn) and stored in 8 bits with a scale; models go through glTF Transform and their pictures
 through compress.mjs. TOOLS_FOLDER holds the npm packages that both need, and keeps finished textures.
@@ -110,7 +112,27 @@ def lend(folder, size=2048, least=4, reach=.12):
     print('small pieces that borrow their light:', lent, flush=True)
 
 
-for year in sys.argv[4:] or ('1926', '2026'):
+def shrink(made, to):
+    """Turns the pictures inside a model into GPU textures."""
+    script = shutil.copy(pathlib.Path(__file__).with_name('compress.mjs'), TOOLS)
+    subprocess.run(['node', script, str(made), str(to), '512', '2048', str(TOOLS / 'cache')], check=True, cwd=TOOLS)
+
+
+def garden(year):
+    made, out = BUILD / year, PUBLIC / 'rooms' / year
+    # Light is kept in the corners of the models here, and needs finer steps than the usual 8 bits in the dark.
+    subprocess.run([str(TOOLS / 'node_modules/.bin/gltf-transform'), 'meshopt', str(made / 'garden.gltf'), str(made / 'garden.glb'), '--level', 'medium', '--quantize-color', '16'], check=True, stdout=subprocess.DEVNULL)
+    shrink(made / 'garden.glb', out / 'garden.glb')
+    shutil.copy(made / 'garden.json', out)
+
+
+wanted = [a for a in sys.argv[4:] if a != 'garden'] or ['1926', '2026']
+if 'garden' in sys.argv[4:]:
+    for year in wanted:
+        garden(year)
+    sys.exit()
+
+for year in wanted:
     out = PUBLIC / 'rooms' / year
     out.mkdir(parents=True, exist_ok=True)
     scales = {}
@@ -130,9 +152,9 @@ for year in sys.argv[4:] or ('1926', '2026'):
     (out / 'light.json').write_text(json.dumps({'scale': scales, 'flames': flames}))
     lend(BUILD / year)
     subprocess.run([str(TOOLS / 'node_modules/.bin/gltf-transform'), 'optimize', str(BUILD / year / 'room.gltf'), str(BUILD / year / 'room.glb'), '--compress', 'meshopt', '--texture-compress', 'webp', '--texture-size', '2048', '--simplify', 'false', '--join', 'false', '--flatten', 'false', '--instance', 'false', '--palette', 'false', '--prune-attributes', 'false'], check=True, stdout=subprocess.DEVNULL)
-    script = shutil.copy(pathlib.Path(__file__).with_name('compress.mjs'), TOOLS)
-    subprocess.run(['node', script, str(BUILD / year / 'room.glb'), str(out / 'room.glb'), '512', '2048', str(TOOLS / 'cache')], check=True, cwd=TOOLS)
+    shrink(BUILD / year / 'room.glb', out / 'room.glb')
     Image.open(CACHE / 'made' / f'garden_{year}.jpg').save(out / 'garden.webp', quality=82)
     print(year, scales, {p.name: f'{p.stat().st_size / 1e6:.1f} MB' for p in out.iterdir()})
-for n in ('note', 'photo', 'photo_back'):
+for n in ('note', 'photo', 'photo_back', 'packet', 'ledger'):
     Image.open(CACHE / 'made' / f'{n}.jpg').save(PUBLIC / f'{n}.webp', quality=84)
+Image.open(CACHE / 'made' / 'half.png').save(PUBLIC / 'half.webp', quality=86)

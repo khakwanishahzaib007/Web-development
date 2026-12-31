@@ -109,6 +109,8 @@ M = {
     'sheet': material('sheet', made('sheet'), rough=.95, normal=scan('fabric_pattern_05', 'nor'), strength=.4, two_sided=True),
     'ember': material('ember', colour=(.02, .012, .01), rough=1, emit=(1, .23, .04), power=5),
     'note': material('note', made('note'), rough=.9, two_sided=True),
+    'packet': material('packet', made('packet'), rough=.92, two_sided=True),
+    'ledger': material('ledger', made('ledger'), rough=.92, two_sided=True),
     'letter': material('letter', made('letter'), rough=.9, two_sided=True),
     'photo': material('photo', made('photo'), rough=.45),
     'photo_back': material('photo_back', made('photo_back'), rough=.85),
@@ -413,9 +415,9 @@ def windows():
     for w, c in enumerate(WINDOWS):
         y0, y1, out = c - WW, c + WW, X + .2
         for name, corners in (
-            ('reveal', [(X, y0, RAIL), (out, y0, RAIL), (out, y0, WT), (X, y0, WT)]),
-            ('reveal', [(out, y1, RAIL), (X, y1, RAIL), (X, y1, WT), (out, y1, WT)]),
-            ('reveal', [(X, y0, WT), (out, y0, WT), (out, y1, WT), (X, y1, WT)]),
+            ('reveal', [(out, y0, RAIL), (X, y0, RAIL), (X, y0, WT), (out, y0, WT)]),
+            ('reveal', [(X, y1, RAIL), (out, y1, RAIL), (out, y1, WT), (X, y1, WT)]),
+            ('reveal', [(X, y1, WT), (out, y1, WT), (out, y0, WT), (X, y0, WT)]),
         ):
             plane(name, corners, 'panel')
         box('sill', (X - .07, out), (y0 - .1, y1 + .1), (RAIL - .02, RAIL + .02), 'panel', .008, segments=2)
@@ -425,6 +427,7 @@ def windows():
         box('casing', (X - .05, X), (y0 - t - .02, y1 + t + .02), (WT + t, WT + t + .05), 'panel', .01, segments=2)
         mid = (RAIL + WT) / 2
         for x, z0, z1 in ((X + .09, RAIL + .02, mid + .02), (X + .13, mid - .02, WT)):       # two sashes, one behind the other
+            before = len(parts)
             f, d = .045, .032
             for ya, yb, za, zb in ((y0, y0 + f, z0, z1), (y1 - f, y1, z0, z1), (y0 + f, y1 - f, z0, z0 + f), (y0 + f, y1 - f, z1 - f, z1)):
                 box('sash', (x, x + d), (ya, yb), (za, zb), 'panel', .003)
@@ -433,6 +436,12 @@ def windows():
                 box('bar', (x + .004, x + d - .004), (q - .01, q + .01), (z0 + f, z1 - f), 'panel', .003)
             q = (z0 + z1) / 2
             box('bar', (x + .004, x + d - .004), (y0 + f, y1 - f), (q - .01, q + .01), 'panel', .003)
+            if z0 < mid - .1:                              # the lower one slides up
+                lower = parts[before:]
+                del parts[before:]
+                sash = join(lower, ('sash_desk', 'sash_fire')[w])
+                sash['group'], sash['pivot'] = 'furniture', [x, c, z0]
+                movable.append(sash)
         pole = 2.93
         rod('pole', (X - .12, y0 - .38, pole), (X - .12, y1 + .38, pole), .014, 'brass', 12)
         for s, y in ((-1, y0 - .38), (1, y1 + .38)):
@@ -832,6 +841,11 @@ def furnish_1926():
     settle(parts[-1], (2.42, DESK[1] + .28, z))
 
 
+    # What the clock lets go of when it strikes. The game shows it then, so it must not darken the floor before.
+    packet = sheet_of_paper('hot_packet', (-2.06, -.1, .004), 68, 'packet', (.082, .112), .03, collect=movable)
+    packet.visible_diffuse = packet.visible_shadow = False
+
+
 def furnish_2026():
     chair = place('ArmChair_01', (-1.12, 1.45, 0), 142)
     dust_sheet(chair, (-1.12, 1.45), 2.75, 20)
@@ -852,6 +866,7 @@ def furnish_2026():
     place('fancy_picture_frame_01', (-1.9, Y - .005, 1.9), 0, 1.55, tilt=(0, 7))
     place('fancy_picture_frame_02', (2.45, 2.35, .43), -76, 1.1, tilt=(-14, 0), keep=.45)
     place('antique_ceramic_vase_01', (1.62, Y - .32, 1.215), 60, .95)
+    sheet_of_paper('hot_ledger', (2.16, Y - .4, 1.216), 11, 'ledger', (.17, .225), collect=movable)
     z = DESK[2]
     frame(z, 'photo')
     sheet_of_paper('paper', (2.12, DESK[1] + .06, z), -74, 'letter')

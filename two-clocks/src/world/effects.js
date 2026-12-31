@@ -96,18 +96,20 @@ export function sparks(at, count = 26) {
   return points;
 }
 
-/** A window pane with rain running down it. Behind the drops is the garden, slightly misted. */
-export function rainyPane(garden, width, height, { bright, wet }) {
+/** A window pane with rain running down it. Behind the drops is the garden, slightly misted: the picture drawn for
+ * the player's own eye, or the painted distance alone for anything else that looks, such as the mirror. */
+export function rainyPane({ painting, outside, eye }, width, height, from, { bright, wet }) {
   const material = new THREE.ShaderMaterial({
-    uniforms: { uTime: time, uGarden: { value: garden }, uBright: { value: bright }, uWet: { value: wet }, uFlash: { value: 0 }, uSize: { value: new THREE.Vector2(width, height) } },
+    uniforms: { uTime: time, uGarden: { value: painting }, uView: { value: outside }, uMine: { value: 0 }, uScreen: { value: new THREE.Vector2(1, 1) }, uFrom: { value: from }, uBright: { value: bright }, uWet: { value: wet }, uFlash: { value: 0 }, uSize: { value: new THREE.Vector2(width, height) } },
     vertexShader: 'varying vec2 vUv; varying vec3 vW; void main() { vUv = uv; vec4 w = modelMatrix * vec4( position, 1.0 ); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: /* glsl */`
       varying vec2 vUv; varying vec3 vW;
-      uniform float uTime, uBright, uWet, uFlash; uniform sampler2D uGarden; uniform vec2 uSize; ${noise}
+      uniform float uTime, uBright, uWet, uFlash; uniform sampler2D uGarden, uView; uniform float uMine; uniform vec2 uSize, uScreen, uFrom; ${noise}
       vec3 look( vec2 off, float blur ) {
+        if ( uMine > 0.5 ) return textureLod( uView, clamp( gl_FragCoord.xy / uScreen + off * vec2( uScreen.y / uScreen.x, 1.0 ) * 1.4, 0.002, 0.998 ), blur * 1.2 ).rgb;
         vec3 d = normalize( vW - cameraPosition );
         float across = atan( d.z, d.x ) / 3.14159 + 0.5, up = asin( clamp( d.y, - 1.0, 1.0 ) ) / 3.14159;
-        return texture2D( uGarden, vec2( across + off.x, 0.5 + up * 2.0 + off.y ), blur ).rgb;
+        return texture2D( uGarden, vec2( across + off.x, 0.5 + up * 2.0 + off.y ), blur ).rgb * uBright * ( 1.0 + uFlash );
       }
       // One layer of drops: some sit still, some run and leave a trail.
       vec3 layer( vec2 uv, float t, float scale ) {
@@ -129,18 +131,25 @@ export function rainyPane(garden, width, height, { bright, wet }) {
         return vec3( p * d, d );
       }
       void main() {
-        vec2 uv = vUv * uSize;
+        vec2 uv = vUv * uSize + uFrom;
         vec3 a = layer( uv * 1.6, uTime, 1.0 ), b = layer( uv * 2.7 + 4.3, uTime * 1.3, 1.7 ), c = beads( uv );
         vec2 bend = a.xy * 1.6 + b.xy * 1.1 + c.xy * 0.7; float drops = clamp( a.z + b.z + c.z, 0.0, 1.0 ) * uWet;
         float mist = 0.55 + 0.45 * fbm( uv * 3.0 );
         vec3 clear = look( - bend * 0.8, 0.5 ), soft = mix( look( vec2( 0.002, 0.0 ), 2.6 ), look( vec2( 0.0 ), 0.0 ), 0.55 );
         vec3 col = mix( soft * ( 0.9 + 0.2 * mist ), clear * 1.25 + soft * 0.12, drops );
         col += pow( clamp( dot( normalize( vec3( bend * 9.0, 1.0 ) ), normalize( vec3( - 0.4, 0.6, 0.7 ) ) ), 0.0, 1.0 ), 24.0 ) * drops * soft * 1.4;
-        col *= uBright * ( 1.0 + uFlash );
         gl_FragColor = vec4( col, 1.0 );
       }`,
   });
-  return new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
+  pane.onBeforeRender = (renderer, scene, camera) => {
+    const target = renderer.getRenderTarget();
+    material.uniforms.uMine.value = camera === eye ? 1 : 0;
+    if (target) material.uniforms.uScreen.value.set(target.width, target.height);
+    else renderer.getDrawingBufferSize(material.uniforms.uScreen.value);
+    material.uniformsNeedUpdate = true;
+  };
+  return pane;
 }
 
 /** Dust that drifts through the room and shows only where light falls. */

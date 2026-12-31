@@ -5,7 +5,8 @@ import { makeUI } from './ui/ui.js';
 import { time } from './world/effects.js';
 import { makePicture } from './world/picture.js';
 import { makePlayer } from './world/player.js';
-import { DIAL, loadRoom } from './world/room.js';
+import { SPOTS, TRUNK } from './world/garden.js';
+import { DIAL, WINDOWS, loadRoom } from './world/room.js';
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -16,10 +17,20 @@ const THINGS = {
   emptyFrame: { at: v(2.42, 1.08, 1.05), from: v(2.32, 0.95, 0.93), to: v(2.52, 1.24, 1.17), years: ['1926'] },
   photo: { at: v(2.42, 1.08, 0.93), from: v(2.32, 0.95, 0.81), to: v(2.52, 1.24, 1.05), years: ['2026'] },
   door: { at: v(-0.78, 1.1, 3.16), from: v(-1.65, 0, 3.1), to: v(-0.72, 2.12, 3.3), years: YEARS },
-  window: { at: v(2.84, 1.9, -1.35), from: v(2.72, 0.96, -1.93), to: v(2.96, 2.78, -0.77), years: YEARS },
+  window: { at: v(2.84, 1.6, -1.35), from: v(2.72, 0.96, -1.93), to: v(2.96, 2.78, -0.77), years: YEARS },
+  windowDesk: { at: v(2.84, 1.75, 1.15), from: v(2.72, 1.3, 0.57), to: v(2.96, 2.78, 1.73), years: YEARS },
+  packet: { at: v(-2.06, 0.05, 0.1), from: v(-2.2, -0.02, -0.04), to: v(-1.92, 0.12, 0.24), years: ['1926'], on: () => state.mission === 'seed' && !state.seed },
+  ledger: { at: v(2.16, 1.25, -2.8), from: v(2.02, 1.18, -2.94), to: v(2.3, 1.26, -2.66), years: ['2026'] },
+  // These can only be reached from the window or the tree.
+  earth: { at: v(0, 0, 0), from: v(0, 0, 0), to: v(0, 0, 0), years: ['1926'], close: 'window' },
+  stick: { at: SPOTS.desk.clone().setY(-0.1), from: v(4.05, -0.4, 0.9), to: v(4.35, 0.05, 1.2), years: ['2026'], close: 'window', on: () => bed === 'desk' && state.seed === 'desk' },
+  tree: { at: v(TRUNK.x - 0.42, 1.75, TRUNK.z + 0.1), from: v(3.9, -0.4, -2.0), to: v(5.0, 3, -1.0), years: ['2026'], close: 'window', on: () => bed === 'fire' && state.seed === 'fire' },
+  tin: { at: SPOTS.tin, from: SPOTS.tin.clone().subScalar(0.11), to: SPOTS.tin.clone().addScalar(0.11), years: ['2026'], close: 'tree' },
   desk: { at: v(1.92, 0.8, -2.58), from: v(1.3, 0, -3.2), to: v(2.54, 1.2, -2.58), years: YEARS },
 };
 const boxes = Object.fromEntries(Object.entries(THINGS).map(([k, t]) => [k, new THREE.Box3(t.from, t.to)]));
+
+const usable = (name) => { const t = THINGS[name]; return t.years.includes(year) && (t.close ?? null) === player.close && !player.gliding && (!t.on || t.on()); };
 
 const canvas = document.querySelector('#view');
 const phone = window.matchMedia('(pointer: coarse)').matches;
@@ -27,6 +38,7 @@ const rooms = {};
 let state = newGame();
 let year = '1926';
 let playing = false;
+let bed = 'fire';                                  // which window is open
 let turning = null;                                // the minutes shown while a hand is being dragged
 
 const ui = makeUI(document.querySelector('#ui'), { onBegin: start, onTravel: travel, onHint: () => act({ type: 'hint' }), onStepBack: stepBack });
@@ -47,7 +59,7 @@ async function boot() {
   camera = new THREE.PerspectiveCamera(55, 1, 0.04, 40);
   player = makePlayer(camera, canvas, { onTap: tap, onDrag: dragHand, onDrop: dropHand });
   try {
-    rooms[1926] = await loadRoom('1926', renderer, { light: phone });
+    rooms[1926] = await loadRoom('1926', renderer, camera, { light: phone });
   } catch (error) {
     console.error(error);
     ui.failed(text.failed, () => window.location.reload());
@@ -66,7 +78,7 @@ async function boot() {
 
 async function loadOther() {
   try {
-    rooms[2026] = await loadRoom('2026', renderer, { light: phone });
+    rooms[2026] = await loadRoom('2026', renderer, camera, { light: phone });
     rooms[2026].setClock(state.clocks[2026]);
     rooms[2026].sharpen(sharp / sharpest);
     show();
@@ -94,8 +106,9 @@ function act(action) {
 
 function show() {
   ui.render(state, year, other(), Boolean(rooms[other()]));
-  for (const [y, r] of Object.entries(rooms)) r.setClock(state.clocks[y]);
-  ui.atClock(player.close === 'clock' ? readTime(turning ?? state.clocks[year]) : null);
+  for (const [y, r] of Object.entries(rooms)) { r.setClock(state.clocks[y]); r.show(state); }
+  ui.near(player.close, player.close === 'clock' ? readTime(turning ?? state.clocks[year]) : null);
+  if (markers.earth) markers.earth.textContent = names.earth[earthNow()];
 }
 
 function find(clue) {
@@ -110,7 +123,43 @@ function travel() {
   year = next;
   renderer.toneMappingExposure = rooms[year].settings.exposure;
   player.setYear(year);
+  if (player.close === 'window') lookOut(bed);
   show();
+}
+
+/** Opens a window. In 1926, or where nothing stands in the way, you lean out and look at the earth below. */
+function lookOut(which) {
+  bed = which;
+  const z = WINDOWS[bed];
+  const earth = SPOTS[bed];
+  THINGS.earth.at.copy(earth);
+  boxes.earth.set(earth.clone().subScalar(0.3), earth.clone().addScalar(0.3));
+  for (const r of Object.values(rooms)) r.open(bed, true);
+  const tall = camera.aspect < 0.8;
+  const tree = year === '2026' && bed === 'fire' && state.seed === 'fire';
+  if (tree) player.stepTo('window', v(tall ? 1.75 : 2.05, 1.56, z + 0.12), v(TRUNK.x, 1.72, TRUNK.z + 0.1), tall ? 66 : 58, [], []);
+  else player.stepTo('window', v(3.13, 1.5, z), v(earth.x - 0.1, earth.y, earth.z), tall ? 62 : 50, camera.position.x > 2.8 ? [] : [v(2.6, 1.5, z)], [v(2.6, 1.5, z)]);
+  show();
+  const lines = looks[year];
+  if (year === '1926') { if (!state.seed || state.mission !== 'seed') ui.say(bed === 'desk' ? lines.windowDesk : lines.window, 6); }
+  else ui.say(tree ? lines.windowTree : bed === 'desk' && state.seed === 'desk' ? lines.windowStick : bed === 'desk' ? lines.windowDesk : lines.window, 6);
+}
+
+const earthNow = () => (state.seed === bed ? (bed === 'desk' && state.mission === 'seed' ? 'digUp' : 'planted') : state.mission === 'seed' && state.seed === 'held' ? 'plant' : 'empty');
+
+function dig() {
+  const now = earthNow();
+  if (now === 'plant') { act({ type: 'plant', bed }); ui.say(bed === 'fire' ? text.planted : text.plantedCold, 7); if (bed === 'fire') for (const r of Object.values(rooms)) r.strike(); }
+  else if (now === 'digUp') { act({ type: 'digUp' }); ui.say(text.dugUp); }
+  else ui.say(looks[1926][now === 'planted' ? 'planted' : 'earth']);
+}
+
+function climb() {
+  const z = WINDOWS.fire;
+  const tall = camera.aspect < 0.8;
+  player.stepTo('tree', v(3.85, 3.1, -1.15), SPOTS.tin.clone().add(v(0.04, tall ? -0.02 : 0.02, 0)), tall ? 52 : 44, [v(2.6, 1.5, z), v(3.12, 1.55, z), v(3.45, 2.45, -1.22)]);
+  show();
+  ui.say(text.climbed, 6);
 }
 
 function use(name) {
@@ -120,13 +169,25 @@ function use(name) {
     player.stepTo('clock', v(DIAL.x + away, DIAL.y + 0.02, 0.04), DIAL, 42);
     show();
     if (state.mission === 'clock') ui.say(text.clockHelp);
-  } else if (name === 'note') { find('note'); ui.showNote(); }
+  } else if (name === 'note') { find('note'); ui.showPaper('note', 'note'); }
+  else if (name === 'ledger') { find('ledger'); ui.showPaper('ledger', 'ledger'); }
+  else if (name === 'packet') { act({ type: 'takeSeed' }); ui.showPaper('seed', 'packet'); }
+  else if (name === 'window') lookOut('fire');
+  else if (name === 'windowDesk') lookOut('desk');
+  else if (name === 'earth') dig();
+  else if (name === 'tree') climb();
+  else if (name === 'tin') { if (state.mission === 'seed') ui.showPaper('lowerHalf', 'half', () => act({ type: 'openTin' })); else ui.showPaper('lowerHalf', 'half'); }
   else if (name === 'emptyFrame') { act({ type: 'find', clue: name }); ui.say(clues[name].body, 7); }
   else if (name === 'photo') ui.showPhoto(() => act({ type: 'find', clue: 'photo' }));
   else ui.say(looks[year][name], 6);
 }
 
-function stepBack() { turning = null; player.stepBack(); ui.atClock(null); }
+function stepBack() {
+  turning = null;
+  player.stepBack();
+  ui.near(null);
+  setTimeout(() => { if (!player.close) for (const r of Object.values(rooms)) for (const w of Object.keys(WINDOWS)) r.open(w, false); }, player.close === 'tree' ? 6500 : 2600);
+}
 
 // ---------- taps ----------
 
@@ -141,16 +202,17 @@ function aim(e) {
 }
 
 function tap(e) {
-  if (!playing || player.close) return;
+  if (!playing || player.close === 'clock' || player.gliding) return;
   const line = aim(e);
   let best = null;
   let least = Infinity;
   for (const [name, box] of Object.entries(boxes)) {
-    if (!THINGS[name].years.includes(year) || !line.intersectBox(box, hit)) continue;
+    if (!usable(name) || !line.intersectBox(box, hit)) continue;
     const d = hit.distanceTo(line.origin);
     if (d < least) { least = d; best = name; }
   }
   if (best) { use(best); return; }
+  if (player.close) return;
   const floor = line.intersectPlane(new THREE.Plane(v(0, 1, 0), 0), hit);
   if (floor) player.walkTo(hit.x, hit.z);
 }
@@ -168,8 +230,9 @@ function dragHand(e, first) {
 function dropHand() { turning = null; act({ type: 'releaseClock' }); }
 
 window.addEventListener('keydown', (e) => {
-  if (e.target.closest?.('dialog') || player?.close !== 'clock') return;
+  if (e.target.closest?.('dialog') || !player?.close) return;
   if (e.key === 'Escape') { stepBack(); return; }
+  if (player.close !== 'clock') return;
   const step = { ArrowRight: 1, ArrowUp: 5, ArrowLeft: -1, ArrowDown: -5 }[e.key];
   if (!step) return;
   e.preventDefault();
@@ -181,7 +244,8 @@ let settle;
 
 // ---------- markers ----------
 
-const markers = {};
+const markers = {};                                // their words
+const buttons = {};
 function makeMarkers() {
   const root = document.querySelector('#things');
   for (const name of Object.keys(THINGS)) {
@@ -189,20 +253,21 @@ function makeMarkers() {
     b.type = 'button';
     b.className = 'thing';
     const label = document.createElement('span');
-    label.textContent = names[name];
+    label.textContent = typeof names[name] === 'string' ? names[name] : '';
     b.append(label);
     b.addEventListener('click', () => use(name));
     root.append(b);
-    markers[name] = b;
+    markers[name] = label;
+    buttons[name] = b;
   }
 }
 const p = v(0, 0, 0);
 function placeMarkers(w, h) {
-  for (const [name, b] of Object.entries(markers)) {
+  for (const [name, b] of Object.entries(buttons)) {
     const t = THINGS[name];
     const d = p.copy(t.at).distanceTo(camera.position);
     p.project(camera);
-    const on = playing && !player.close && !picture.changing && t.years.includes(year) && d < 3.4 && p.z < 1 && Math.abs(p.x) < 0.96 && Math.abs(p.y) < 0.94;
+    const on = playing && !picture.changing && usable(name) && d < 3.4 && p.z < 1 && Math.abs(p.x) < 0.96 && Math.abs(p.y) < 0.94;
     b.classList.toggle('on', on);
     if (on) b.style.transform = `translate(${((p.x + 1) / 2) * w - 23}px, ${((1 - p.y) / 2) * h - 23}px)`;
   }
@@ -239,6 +304,7 @@ function frame(now) {
   if (!steady) pace(dt);
   player.update(dt);
   rooms[year].update(dt);
+  rooms[year].lookOutside();
   picture.render(dt);
   placeMarkers(window.innerWidth, window.innerHeight);
 }
@@ -246,5 +312,5 @@ function frame(now) {
 if (renderer) boot();
 
 if (import.meta.env.DEV) {
-  window.game = { get state() { return state; }, get year() { return year; }, get player() { return player; }, get camera() { return camera; }, get rooms() { return rooms; }, get picture() { return picture; }, renderer, travel, use, start, v, hold: (s) => { steady = true; sharp = s; resize(); } };
+  window.game = { get state() { return state; }, get year() { return year; }, get player() { return player; }, get camera() { return camera; }, get rooms() { return rooms; }, get picture() { return picture; }, renderer, travel, act, use, start, v, hold: (s) => { steady = true; sharp = s; resize(); } };
 }

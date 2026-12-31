@@ -6,10 +6,12 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { handAngles } from '../core/game.js';
 import { beam, dust, flame, rainyPane, sparks, time } from './effects.js';
+import { loadGarden, outsideView } from './garden.js';
 import { ROOM, makeLight } from './light.js';
 import { trueMirror } from './mirror.js';
 
-const WINDOWS = [1.15, -1.35];                    // along z
+export const WINDOWS = { desk: 1.15, fire: -1.35 };       // along z
+const PANE = { low: 0.96, middle: 1.87, high: 2.78, half: 0.58, lift: 0.86 };
 const REST = { hand_hour: 312.7, hand_minute: 222.7 };   // where the scanned hands point, in degrees from twelve
 export const DIAL = new THREE.Vector3(-2.47, 1.732, 0);
 
@@ -25,6 +27,7 @@ export const YEAR = {
       { at: [0, 1.55, -2.72], power: 0.5, colour: [1, 0.5, 0.17], fire: true },
     ],
     pane: { bright: 0.9, wet: 1 },
+    garden: { light: 0.85, colour: [0.72, 0.88, 1.2], wet: 0.5, rain: [0.012, 0.015, 0.022], mist: [0.012, 0.018, 0.03] },
     dust: { count: 130, colour: [0.22, 0.13, 0.06], focus: [v(0, 0.5, -2.6), v(0, 1.4, 0.6)], reach: 1.3, size: 3.2 },
     // Solid furniture, as [x from, x to, z from, z to].
     solid: [[-2.8, -2.4, -3.2, 3.2], [-0.98, 0.98, -3.2, -2.42], [1.98, 2.8, 0.38, 1.92], [0.45, 2.25, 2.1, 3.2], [1.3, 2.55, -3.2, -2.6], [-1.65, -0.62, -2.0, -0.95], [-0.9, 0.05, -1.0, -0.28], [-1.98, -1.46, -1.24, -0.72], [1.15, 1.86, 0.7, 1.42]],
@@ -37,6 +40,7 @@ export const YEAR = {
       { at: [2.0, 1.04, 1.43], power: 0.8, colour: [1, 0.84, 0.62], fire: true },
     ],
     pane: { bright: 1.15, wet: 1 },
+    garden: { light: 0.27, colour: [1, 1, 1], wet: 0.5, rain: [0.07, 0.08, 0.09], mist: [0.2, 0.23, 0.25] },
     dust: { count: 420, colour: [0.3, 0.26, 0.2], focus: [v(2.0, 1.04, 1.43), v(-2.5, 1.62, 0)], reach: 0.85, size: 3.6 },
     solid: [[-2.8, -2.4, -3.2, 3.2], [-0.98, 0.98, -3.2, -2.42], [1.98, 2.8, 0.38, 1.92], [0.45, 2.25, 2.1, 3.2], [1.3, 2.55, -3.2, -2.6], [-1.8, -0.5, -2.1, -0.8], [-0.75, 0.45, 2.05, 3.2], [0.75, 1.48, 0.28, 1.0], [2.2, 2.8, -2.75, -1.95]],
   },
@@ -44,7 +48,7 @@ export const YEAR = {
 
 let compressed;
 
-export async function loadRoom(year, renderer, { light: small }) {
+export async function loadRoom(year, renderer, camera, { light: small }) {
   const base = `${import.meta.env.BASE_URL}rooms/${year}/`;
   const settings = YEAR[year];
   const textures = new THREE.TextureLoader();
@@ -87,6 +91,8 @@ export async function loadRoom(year, renderer, { light: small }) {
     const key = `${group}:${o.material.uuid}`;
     if (!made.has(key)) {
       const m = o.material.clone();
+      // Truly refracting glass would draw the whole room a second time in every picture.
+      if (m.transmission > 0) Object.assign(m, { transparent: true, depthWrite: false, opacity: 1 - m.transmission * 0.8, transmission: 0 });
       light.apply(m, lightMaps[`${group}_still`], lightMaps[`${group}_flicker`], ['sheet', 'velvet'].includes(o.material.name));
       m.userData.group = group;
       for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = anisotropy;
@@ -111,13 +117,22 @@ export async function loadRoom(year, renderer, { light: small }) {
     m.customProgramCacheKey = () => `room-${year}-${g}-${m.defines.CLOTH ?? 0}`;
   }
 
+  const outside = await loadGarden(year, { base, loader, painting: garden, renderer, settings, small });
   const paneMaterials = [];
-  for (const z of WINDOWS) {
-    const pane = rainyPane(garden, 1.16, 1.84, settings.pane);
-    pane.position.set(2.8 + 0.135, 1.87, z);
-    pane.rotation.y = -Math.PI / 2;
-    paneMaterials.push(pane.material);
-    scene.add(pane);
+  const sashes = {};
+  for (const [name, z] of Object.entries(WINDOWS)) {
+    const glaze = (x, low, high) => {
+      const pane = rainyPane({ painting: garden, outside: outsideView, eye: camera }, PANE.half * 2, high - low, new THREE.Vector2(z, low), settings.pane);
+      pane.position.set(x, (low + high) / 2, z);
+      pane.rotation.y = -Math.PI / 2;
+      paneMaterials.push(pane.material);
+      scene.add(pane);
+      return pane;
+    };
+    glaze(2.946, PANE.middle - 0.01, PANE.high);
+    const lower = [parts[`sash_${name}`], glaze(2.906, PANE.low + 0.02, PANE.middle)];
+    const box = new THREE.Box3(v(2.85, PANE.low, z - PANE.half), v(2.96, PANE.high, z + PANE.half));
+    sashes[name] = { lower: lower.map((o) => [o, o.position.y]), box, open: 0, wanted: 0 };
   }
   for (const [kind, ...place] of flames) {
     const at = v(...place);
@@ -173,10 +188,34 @@ export async function loadRoom(year, renderer, { light: small }) {
     flash = Math.max(0, flash - dt * 2.4);
     const bolt = flash * (0.6 + 0.4 * Math.sin(t * 50));
     light.uniforms.uStill.value = settings.still * (1 + bolt * 1.6);
-    for (const m of paneMaterials) m.uniforms.uFlash.value = bolt * 7;
+    for (const m of paneMaterials) m.uniforms.uFlash.value = bolt * 5;
+    outside.flash(bolt);
+    for (const s of Object.values(sashes)) {
+      if (s.open === s.wanted) continue;
+      s.open = s.wanted > s.open ? Math.min(1, s.open + dt / 1.1) : Math.max(0, s.open - dt / 1.1);
+      const k = s.open * s.open * (3 - 2 * s.open);
+      for (const [o, y] of s.lower) o.position.y = y + k * PANE.lift;
+    }
   }
 
-  return { year, scene, parts, light, settings, setClock, update, sharpen: mirror.sharpen, strike: () => { flash = 1; } };
+  /** Draws the garden first, if any of it can be seen from here. */
+  const sight = new THREE.Frustum();
+  const lens = new THREE.Matrix4();
+  function lookOutside() {
+    camera.updateMatrixWorld();
+    sight.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const out = camera.position.x > 2.8;
+    const seen = Object.values(sashes).filter((s) => sight.intersectsBox(s.box));
+    scene.background = out || seen.some((s) => s.open > 0) ? outsideView : null;
+    if (out || seen.length) outside.render(camera);
+  }
+
+  function show(state) {
+    if (parts.hot_packet) parts.hot_packet.visible = state.mission === 'seed' && !state.seed;
+    outside.show(state);
+  }
+
+  return { year, scene, parts, light, settings, setClock, show, lookOutside, open: (name, on) => { sashes[name].wanted = on ? 1 : 0; }, update, sharpen: mirror.sharpen, strike: () => { flash = 1; } };
 }
 
 function topName(o, stop) {

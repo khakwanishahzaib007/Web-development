@@ -46,7 +46,7 @@ async function main() {
   const room = await io.read(from);
 
   // How large each texture may be: the shell and big furniture fill the screen, small things never do.
-  const BIG = /^(damask|panel|floor|herringbone|floral|rug|spines|curtain|velvet|marble|note|letter|vintage_grandfather)/;
+  const BIG = /^(damask|panel|floor|herringbone|floral|rug|spines|curtain|velvet|marble|note|letter|packet|ledger|bark|vintage_grandfather)/;
   const TINY = /(pocket_watch|flashlight|postcard|magnifying|tea_set|candleholder|oil_lamp|standing_picture|ceramic_vase|marble_bust|suitcase|cardboard|mantel_clock)/;
 
   let before = 0;
